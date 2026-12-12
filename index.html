@@ -1233,10 +1233,10 @@ function distToSegmentSquared(p, v, w) {
 function distToSegment(p, v, w) { return Math.sqrt(distToSegmentSquared(p, v, w)); }
 
 function getEnemyBaseDamage(wave) {
-    if (wave < 15) return 5 + (wave * (5/15));
-    if (wave <= 20) return 10 + ((wave - 15) * (4/5));
-    if (wave <= 25) return 14 + ((wave - 20) * (6/5));
-    return 20 + ((wave - 25) * 2.5);
+    if (wave <= 15) return 4 + Math.max(0, wave - 1) * 0.4;
+    if (wave <= 40) return 9.6 + (wave - 15) * 0.85;
+    if (wave <= 150) return 30.85 + (wave - 40) * 1.1;
+    return 151.85 + Math.sqrt(wave - 150) * 8.5;
 }
 
 // [v14] CURVA DE POPULAÇÃO da wave: cresce rápido no começo, DESACELERA e
@@ -1291,7 +1291,7 @@ const TEXTS = {
         revived: "RENASCEU!", perks: "PERKS", shield: "[ESCUDO]", phoenix: "[FENIX]",
         acquired: "Adquirido", tier: "Nível",
         meteorW: "CHUVA DE METEOROS!", goldenW: "GENERAIS A CAMINHO!",
-        bossName: "DEVORADOR DE ALMAS", miniName: "GUARDIÃO ARCANO", rage: "FÚRIA!",
+        bossName: "DEVORADOR DE ALMAS", miniName: "GUARDIÃO ARCANO", rage: "FÚRIA!", bossShielded: "ESCUDO ATIVO",
         sanctuaryTitle: "SANTUÁRIO DAS ALMAS", settings: "CONFIGURAÇÕES",
         back: "VOLTAR", maxLevel: "MÁXIMO", noPerks: "Nenhum perk coletado",
         howto: "COMO JOGAR", volume: "VOLUME", pauseCfg: "CONFIGURAÇÕES",
@@ -1349,7 +1349,7 @@ const TEXTS = {
         revived: "REVIVED!", perks: "PERKS", shield: "[SHIELD]", phoenix: "[PHOENIX]",
         acquired: "Acquired", tier: "Tier",
         meteorW: "METEOR SHOWER!", goldenW: "GENERALS INCOMING!",
-        bossName: "SOUL DEVOURER", miniName: "ARCANE GUARDIAN", rage: "RAGE!",
+        bossName: "SOUL DEVOURER", miniName: "ARCANE GUARDIAN", rage: "RAGE!", bossShielded: "SHIELDED",
         sanctuaryTitle: "SOUL SANCTUARY", settings: "SETTINGS",
         back: "BACK", maxLevel: "MAXED", noPerks: "No perks collected",
         howto: "HOW TO PLAY", volume: "VOLUME", pauseCfg: "SETTINGS",
@@ -2222,18 +2222,21 @@ const DynamicMusic = {
  */
 const maxTierCheck = (p, id, max) => (p.perksCounts[id] || 0) >= max;
 
+function recalcPlayerDamage(p, g, extraCat = 0, extraCatPlus = 0) {
+    const c = (p.perksCounts['catalyst'] || 0) + extraCat;
+    const cp = (p.perksCounts['catalyst_plus'] || 0) + extraCatPlus;
+    const t = c + cp;
+    const baseDmg = 10 * (1 + 0.2 * c + 0.4 * cp + 0.014 * t * (t - 1));
+    const mult = (g && typeof g.pactDmgMult === 'number') ? g.pactDmgMult : 1;
+    p.stats.damage = baseDmg * mult;
+    return p.stats.damage;
+}
+
 const UPGRADES_DB = {
     common: [
         { id: 'pursuing_orb', name_en: 'Pursuing Orb', name_pt: 'Orbe Perseguidora', max: 3, desc_en: 'Orb shoots (30/50/70% of your dmg).', desc_pt: 'Orbe que atira (30%/50%/70% do seu dano).', apply: (p) => p.perks.pursuingOrb++ },
         { id: 'catalyst', name_en: 'Catalyst', name_pt: 'Catalisador', max: 99, desc_en: 'Damage +20% base; greed compounds +2.8%/scroll devoured.', desc_pt: 'Dano +20% do base; a ganância ACUMULA +2,8% por pergaminho devorado.', apply: (p) => {
-            // [v14] CATALISADOR COMPOSTO: cada pergaminho devorado vale mais que
-            // o anterior (0.014*t*(t-1) ≈ +2,8% por pergaminho no ritmo médio).
-            // Antes era só +20% linear: o HP dos inimigos cresce QUADRÁTICO e o
-            // dano do mago ficava pra trás — a run virava parede de tempo.
-            const c = (p.perksCounts['catalyst'] || 0) + 1;
-            const cp = (p.perksCounts['catalyst_plus'] || 0);
-            const t = c + cp;
-            p.stats.damage = 10 * (1 + 0.2 * c + 0.4 * cp + 0.014 * t * (t - 1));
+            recalcPlayerDamage(p, typeof game !== 'undefined' ? game : null, 1, 0);
         } },
         { id: 'eyesight', name_en: 'Eyesight', name_pt: 'Visão Aguçada', max: 5, desc_en: 'Crit Chance +5% (max 100%).', desc_pt: 'Chance Crítica +5% (máx 100%).', apply: (p) => p.stats.critChance = Math.min(1.0, p.stats.critChance + 0.05) },
         { id: 'growth', name_en: 'Growth', name_pt: 'Crescimento', max: 99, desc_en: 'Max HP +10.', desc_pt: 'Vida Máxima +10.', apply: (p) => { p.maxHp += 10; p.hp += 10; p.updateHpUI(); } },
@@ -2241,17 +2244,14 @@ const UPGRADES_DB = {
         { id: 'renew', name_en: 'Renew', name_pt: 'Renovar', max: 99, desc_en: 'Full Heal.', desc_pt: 'Cura vida completamente.', apply: (p) => { p.hp = p.maxHp; p.updateHpUI(); } },
         { id: 'resist', name_en: 'Resist', name_pt: 'Resistência', max: 99, desc_en: 'Defense +4% (max 75%).', desc_pt: 'Defesa +4% (máx 75%).', apply: (p) => p.stats.defense = Math.min(0.75, p.stats.defense + 0.04) },
         { id: 'resonance', name_en: 'Resonance', name_pt: 'Ressonância', max: 3, desc_en: 'Atk Speed +12% (max 2x).', desc_pt: 'Vel. de Ataque +12% (máx 2x).', apply: (p) => p.stats.fireRate = Math.max(575, p.stats.fireRate * 0.88) },
-        { id: 'souls', name_en: 'Souls', name_pt: 'Almas', max: 3, desc_en: 'Soul chance: 0.5%/1%/2%.', desc_pt: 'Chance de Almas: 0,5%/1%/2%.', apply: (p) => p.stats.soulChance = [0.005, 0.01, 0.02][p.perksCounts['souls'] || 0] },
+        { id: 'souls', name_en: 'Souls', name_pt: 'Almas', max: 3, desc_en: 'Soul chance: 1.8%/3%/5%.', desc_pt: 'Chance de Almas: 1,8%/3%/5%.', apply: (p) => p.stats.soulChance = [0.018, 0.03, 0.05][p.perksCounts['souls'] || 0] },
         { id: 'stability', name_en: 'Ricochet', name_pt: 'Ricochete', max: 3, desc_en: '30%/50%/100% chance to bounce.', desc_pt: '30%/50%/100% chance de ricochetear.', apply: (p) => p.perks.chainLightning++ },
         { id: 'swift', name_en: 'Swift', name_pt: 'Veloz', max: 3, desc_en: 'Move Speed +10% (Stacks 3x).', desc_pt: 'Velocidade +10% (Acumula 3x).', apply: (p) => p.perks.swift++ },
         { id: 'leech', name_en: 'Leech', name_pt: 'Sanguessuga', max: 1, desc_en: 'Heal 5% of kill dmg (Max 2% HP).', desc_pt: 'Cura 5% do dano ao matar (Max 2% HP).', apply: (p) => p.stats.lifesteal = 0.05 }
     ],
     uncommon: [
         { id: 'catalyst_plus', name_en: 'Catalyst+', name_pt: 'Catalisador+', max: 99, desc_en: 'Damage +40% base; greed compounds +2.8%/scroll devoured.', desc_pt: 'Dano +40% do base; a ganância ACUMULA +2,8% por pergaminho devorado.', apply: (p) => {
-            const c = (p.perksCounts['catalyst'] || 0);
-            const cp = (p.perksCounts['catalyst_plus'] || 0) + 1;
-            const t = c + cp;
-            p.stats.damage = 10 * (1 + 0.2 * c + 0.4 * cp + 0.014 * t * (t - 1));
+            recalcPlayerDamage(p, typeof game !== 'undefined' ? game : null, 0, 1);
         } },
         { id: 'charge', name_en: 'Charge', name_pt: 'Carga', max: 99, desc_en: 'Projectile Size +20% (capped).', desc_pt: 'Tamanho do Projétil +20% (com limite).', apply: (p) => p.stats.projSize = Math.min(14, p.stats.projSize * 1.2) },
         { id: 'fragmentation', name_en: 'Fragmentation', name_pt: 'Fragmentação', max: 1, desc_en: 'Enemies explode into fragments.', desc_pt: 'Inimigos explodem em fragmentos.', apply: (p) => p.perks.fragmentation = true },
@@ -2293,13 +2293,13 @@ const UPGRADES_DB = {
 const PACTS_DB = [
     { id: 'pacto_furia', name_pt: 'Pacto da Fúria', name_en: 'Pact of Fury',
       desc_pt: 'Dano +60%. MALDIÇÃO: você recebe +20% de dano.', desc_en: 'Damage +60%. CURSE: you take +20% damage.',
-      apply: (p) => { p.stats.damage *= 1.6; game.pactDmgTaken = (game.pactDmgTaken || 1) * 1.2; } },
+      apply: (p) => { game.pactDmgMult = (game.pactDmgMult || 1) * 1.6; recalcPlayerDamage(p, game); game.pactDmgTaken = (game.pactDmgTaken || 1) * 1.2; } },
     { id: 'pacto_avaro', name_pt: 'Pacto do Avaro', name_en: 'Miser\'s Pact',
       desc_pt: 'Todas as almas valem o DOBRO. MALDIÇÃO: dano -12%.', desc_en: 'Every soul is worth DOUBLE. CURSE: damage -12%.',
-      apply: (p) => { game.pactSoulMult = (game.pactSoulMult || 1) * 2; p.stats.damage *= 0.88; } },
+      apply: (p) => { game.pactSoulMult = (game.pactSoulMult || 1) * 2; game.pactDmgMult = (game.pactDmgMult || 1) * 0.88; recalcPlayerDamage(p, game); } },
     { id: 'pacto_sangue', name_pt: 'Sangue por Poder', name_en: 'Blood for Power',
       desc_pt: 'Dano +50%. MALDIÇÃO: vida máxima -25%.', desc_en: 'Damage +50%. CURSE: max HP -25%.',
-      apply: (p) => { p.stats.damage *= 1.5; p.maxHp = Math.max(40, Math.round(p.maxHp * 0.75)); p.hp = Math.min(p.hp, p.maxHp); p.updateHpUI(); } },
+      apply: (p) => { game.pactDmgMult = (game.pactDmgMult || 1) * 1.5; recalcPlayerDamage(p, game); p.maxHp = Math.max(40, Math.round(p.maxHp * 0.75)); p.hp = Math.min(p.hp, p.maxHp); p.updateHpUI(); } },
     { id: 'pacto_vidente', name_pt: 'Olho do Vazio', name_en: 'Eye of the Void',
       desc_pt: 'Crítico +18% e dano crítico +40%. MALDIÇÃO: vida máxima -15%.', desc_en: 'Crit +18% and crit damage +40%. CURSE: max HP -15%.',
       apply: (p) => { p.stats.critChance = Math.min(1, p.stats.critChance + 0.18); p.stats.critDmg = Math.min(5.5, p.stats.critDmg + 0.4); p.maxHp = Math.max(40, Math.round(p.maxHp * 0.85)); p.hp = Math.min(p.hp, p.maxHp); p.updateHpUI(); } },
@@ -2731,6 +2731,8 @@ function togglePerkModal() {
             game.paused = true;
             game.perkModalPaused = true;
             game.trackPauseStart(); // [FIX v4]
+        } else if (game && game.state === 'UPGRADE_MENU') {
+            game.menuTimerPaused = true;
         }
     } else {
         modal.classList.add('closing'); // [v4] fecha com animacao
@@ -2738,6 +2740,9 @@ function togglePerkModal() {
             game.perkModalPaused = false;
             game.paused = false;
             game.resumeFromFreeze(); // [FIX v4]
+        }
+        if (game && game.state === 'UPGRADE_MENU') {
+            game.menuTimerPaused = false;
         }
         setTimeout(() => { modal.classList.add('hidden'); modal.classList.remove('closing'); }, 170);
     }
@@ -2834,8 +2839,13 @@ class Game {
         // escolhas extras (tudo zerado a cada run — pacto é aposta DA run)
         this.pactDmgTaken = 1; this.pactSoulMult = 1; this.pactEnemyHp = 1;
         this.pactKamiBonus = 0; this.pactStorm = false; this.pactWaveSouls = 0;
+        this.pactDmgMult = 1;
         this.bloodlustUntil = 0; this.picksLeft = 0; this._pactsOffered = [];
         this._pickLock = false; // [v15] trava da mesa de perks (uma escolha por vez)
+        this.menuTimerPaused = false;
+        this._meteorWarnTO = null; this._goldenWarnTO = null;
+        this._tpTO1 = null; this._tpTO2 = null; this._tpTO3 = null;
+        this._cineWaveTO1 = null; this._cineWaveTO2 = null; this._menuPickTO = null;
         // [v10] teto GLOBAL de projéteis (a wave 2000 é o limite de dificuldade;
         // nada de mil projéteis simultâneos numa wave 9999)
         this.maxBullets = 340;
@@ -2951,122 +2961,124 @@ class Game {
             rrect(b.x, b.y, b.w, b.h, 12);
             g.clip();
 
-            // ===== FACE SUPERIOR 3D — a plataforma vista de cima, em leve perspectiva =====
-            const capH = Math.min(9, b.h * 0.22);
+            // ===== FACE SUPERIOR 3D — laje chanfrada vista de cima =====
+            const capH = Math.min(11, b.h * 0.25);
             const capG = g.createLinearGradient(0, b.y, 0, b.y + capH);
-            capG.addColorStop(0, '#57526e');
-            capG.addColorStop(0.7, '#3a3650');
-            capG.addColorStop(1, '#262338');
+            capG.addColorStop(0, '#6a6386');
+            capG.addColorStop(0.55, '#433e5c');
+            capG.addColorStop(1, '#232034');
             g.fillStyle = capG;
             g.fillRect(b.x, b.y, b.w, capH);
-            // juntas da face de cima (deslocadas das pedras de baixo — leitura de profundidade)
-            g.strokeStyle = 'rgba(0,0,0,0.35)';
-            g.lineWidth = 1;
-            let sx = b.x + 40 + Math.floor(rt() * 50);
+            // juntas da face de cima (lajes individuais)
+            g.strokeStyle = 'rgba(0,0,0,0.42)';
+            g.lineWidth = 1.2;
+            let sx = b.x + 36 + Math.floor(rt() * 44);
             while (sx < b.x + b.w - 20) {
                 g.beginPath();
                 g.moveTo(sx, b.y + 1);
                 g.lineTo(sx + (rt() < 0.5 ? 3 : -3), b.y + capH - 1);
                 g.stroke();
-                sx += 70 + Math.floor(rt() * 80);
+                sx += 68 + Math.floor(rt() * 75);
             }
             // brilho especular varrendo a face de cima
             const capShine = g.createLinearGradient(b.x, b.y, b.x + b.w, b.y + capH);
             capShine.addColorStop(0, 'rgba(255,255,255,0)');
-            capShine.addColorStop(0.28, 'rgba(255,255,255,0.14)');
-            capShine.addColorStop(0.5, 'rgba(255,255,255,0.02)');
+            capShine.addColorStop(0.28, 'rgba(235,225,255,0.18)');
+            capShine.addColorStop(0.55, 'rgba(255,255,255,0.03)');
             capShine.addColorStop(1, 'rgba(255,255,255,0)');
             g.fillStyle = capShine;
             g.fillRect(b.x, b.y, b.w, capH);
 
-            // aresta luminosa entre a face de cima e a frente (o "palco")
-            g.strokeStyle = 'rgba(255,255,255,0.55)';
-            g.lineWidth = 1.2;
+            // cornija de transição (sombra funda sob a borda do palco + fio arcano sutil)
+            g.fillStyle = 'rgba(6,4,12,0.52)';
+            g.fillRect(b.x, b.y + capH, b.w, 3.5);
+            g.strokeStyle = 'rgba(214,196,255,0.58)';
+            g.lineWidth = 1.3;
             g.beginPath(); g.moveTo(b.x + 12, b.y + capH + 0.5); g.lineTo(b.x + b.w - 12, b.y + capH + 0.5); g.stroke();
 
             // ===== FRENTE: base escura =====
-            const baseG = g.createLinearGradient(0, b.y + capH, 0, b.y + b.h);
-            baseG.addColorStop(0, '#1d1b29');
-            baseG.addColorStop(1, '#07060b');
+            const baseG = g.createLinearGradient(0, b.y + capH + 3, 0, b.y + b.h);
+            baseG.addColorStop(0, '#1e1b2c');
+            baseG.addColorStop(1, '#06050a');
             g.fillStyle = baseG;
-            g.fillRect(b.x, b.y + capH, b.w, b.h - capH);
+            g.fillRect(b.x, b.y + capH + 3, b.w, b.h - capH - 3);
 
-            // ===== [v9] TIJOLOS DA FRENTE — alvenaria de verdade: fileiras
-            // alinhadas com juntas desencontradas (running bond), cantos quase
-            // retos — bem tijolinho, mas com o bisel/brilho/rachaduras de antes =====
-            const tight = b.w < 150; // torres laterais: tijolos justos
-            const gapBase = tight ? 6 : 8;
-            const radCap = tight ? 3 : 5; // quase sem curva = TIJOLO
+            // ===== [v9+] ALVENARIA DE PEDRA RÚNICA (running bond + textura mineral) =====
+            const tight = b.w < 150;
+            const gapBase = tight ? 5 : 7;
+            const radCap = tight ? 3 : 4.5;
             let rowIdx = 0;
-            let y = b.y + capH + 4;
+            let y = b.y + capH + 6;
             while (y < b.y + b.h - 8) {
-                const th = 22 + Math.floor(rt() * 10); // fileiras achatadas
+                const th = 21 + Math.floor(rt() * 9);
                 const y1 = Math.min(b.y + b.h - 6, y + th);
-                if (y1 - y < 12) break;
-                // RUNNING BOND: cada fileira começa deslocada meia pedra — as
-                // juntas verticais nunca alinham entre fileiras (alvenaria real)
+                if (y1 - y < 11) break;
                 let x = b.x + 6 - ((rowIdx % 2) ? 46 : 0) - Math.floor(rt() * 18);
                 while (x < b.x + b.w - 16) {
-                    const tw = 44 + Math.floor(rt() * 58); // tijolos curtos e longos
+                    const tw = 44 + Math.floor(rt() * 56);
                     const x0 = Math.max(b.x + 6, x);
                     const x1 = Math.min(b.x + b.w - 6, x + tw);
                     if (x1 - x0 >= 24) {
-                        const jit = 0; // [v9] tijolo alinhado na fileira
-                        const sy = Math.max(b.y + capH + 3, Math.min(y1 - 12, y + 3 + jit));
+                        const sy = Math.max(b.y + capH + 5, Math.min(y1 - 11, y + 2));
                         const w0 = x1 - x0, h0 = y1 - sy;
                         const rndT = rt();
-                        const lig = 22 + Math.floor(rndT * 26); // contraste FORTE entre pedras
+                        const lig = 24 + Math.floor(rndT * 28);
                         const rad = Math.min(radCap, Math.min(w0, h0) * 0.42);
 
-                        // pedra (gradiente vertical)
                         const tile = g.createLinearGradient(0, sy, 0, y1);
-                        tile.addColorStop(0, 'rgb(' + (lig + 22) + ',' + (lig + 19) + ',' + (lig + 32) + ')');
-                        tile.addColorStop(0.5, 'rgb(' + (lig + 8) + ',' + (lig + 7) + ',' + (lig + 17) + ')');
-                        tile.addColorStop(1, 'rgb(' + Math.max(9, lig - 6) + ',' + Math.max(9, lig - 5) + ',' + Math.max(11, lig + 1) + ')');
+                        tile.addColorStop(0, 'rgb(' + (lig + 26) + ',' + (lig + 23) + ',' + (lig + 38) + ')');
+                        tile.addColorStop(0.48, 'rgb(' + (lig + 10) + ',' + (lig + 9) + ',' + (lig + 20) + ')');
+                        tile.addColorStop(1, 'rgb(' + Math.max(8, lig - 7) + ',' + Math.max(8, lig - 6) + ',' + Math.max(11, lig + 1) + ')');
                         g.fillStyle = tile;
                         rrect(x0, sy, w0, h0, rad);
                         g.fill();
 
-                        // bisel forte: luz em cima, sombra embaixo (volume)
-                        g.strokeStyle = 'rgba(255,255,255,0.18)';
-                        g.lineWidth = 2;
+                        // micro granulação mineral (2-3 pontinhos de contraste)
+                        g.fillStyle = 'rgba(255,255,255,0.06)';
+                        for (let sp = 0; sp < 2; sp++) {
+                            g.fillRect(x0 + 4 + rt() * (w0 - 8), sy + 3 + rt() * (h0 - 6), 1.5, 1.5);
+                        }
+
+                        // bisel nítido
+                        g.strokeStyle = 'rgba(235,225,255,0.22)';
+                        g.lineWidth = 1.6;
                         g.beginPath(); g.moveTo(x0 + rad, sy + 1); g.lineTo(x0 + w0 - rad, sy + 1); g.stroke();
-                        g.strokeStyle = 'rgba(0,0,0,0.5)';
+                        g.strokeStyle = 'rgba(0,0,0,0.58)';
                         g.beginPath(); g.moveTo(x0 + rad, y1 - 1); g.lineTo(x0 + w0 - rad, y1 - 1); g.stroke();
 
-                        // brilho especular (pedra polida)
-                        g.fillStyle = 'rgba(255,255,255,0.10)';
+                        // brilho especular sutil
+                        g.fillStyle = 'rgba(255,255,255,0.11)';
                         g.beginPath();
                         g.ellipse(x0 + w0 * 0.3, sy + h0 * 0.32, w0 * 0.14, h0 * 0.10, -0.5, 0, Math.PI * 2);
                         g.fill();
 
-                        // rachadura ocasional (jagged)
-                        if (rt() < 0.15) {
-                            g.strokeStyle = 'rgba(0,0,0,0.5)';
+                        // rachadura ocasional
+                        if (rt() < 0.16) {
+                            g.strokeStyle = 'rgba(0,0,0,0.55)';
                             g.lineWidth = 1;
                             g.beginPath();
                             let cxr = x0 + 7 + rndT * (w0 - 14), cyr = sy + 3;
                             g.moveTo(cxr, cyr);
                             for (let sg = 0; sg < 3; sg++) {
-                                cxr += (rt() - 0.5) * 16;
-                                cyr += (h0 - 7) / 3;
+                                cxr += (rt() - 0.5) * 15;
+                                cyr += (h0 - 6) / 3;
                                 g.lineTo(cxr, cyr);
                             }
                             g.stroke();
                         }
 
-                        // runa em LOSANGO gravada (pontas, não quadrado minecraft)
-                        if (rt() < 0.11) {
+                        // runa em LOSANGO gravada
+                        if (rt() < 0.12) {
                             const rcx = x0 + w0 / 2, rcy = sy + h0 / 2;
                             const rr2 = Math.min(w0, h0) * 0.22;
                             g.save();
                             g.translate(rcx, rcy);
                             g.rotate(Math.PI / 4);
-                            g.strokeStyle = 'rgba(185,150,255,0.24)';
+                            g.strokeStyle = 'rgba(188,152,255,0.28)';
                             g.lineWidth = 1.3;
                             g.strokeRect(-rr2, -rr2, rr2 * 2, rr2 * 2);
                             g.restore();
-                            g.fillStyle = 'rgba(210,180,255,0.32)';
+                            g.fillStyle = 'rgba(220,195,255,0.38)';
                             g.fillRect(rcx - 1.2, rcy - 1.2, 2.4, 2.4);
                         }
                     }
@@ -3076,68 +3088,88 @@ class Game {
                 y = y1 + gapBase;
             }
 
-            // fundo do bloco afunda (vinheta interna)
+            // conduto arcano entalhado no piso principal (bloco largo) ligando os selos
+            if (b.w > 400) {
+                const cyLine = b.y + capH + Math.min(18, (b.h - capH) * 0.45);
+                g.strokeStyle = 'rgba(176,138,255,0.22)';
+                g.lineWidth = 1.4;
+                g.beginPath();
+                g.moveTo(b.x + 28, cyLine);
+                g.lineTo(b.x + b.w - 28, cyLine);
+                g.stroke();
+                for (let vx = b.x + 80; vx < b.x + b.w - 70; vx += 140) {
+                    g.fillStyle = 'rgba(205,175,255,0.45)';
+                    g.beginPath();
+                    g.moveTo(vx, cyLine - 4); g.lineTo(vx + 4, cyLine);
+                    g.lineTo(vx, cyLine + 4); g.lineTo(vx - 4, cyLine);
+                    g.closePath(); g.fill();
+                }
+            }
+
+            // vinheta inferior
             const vin = g.createLinearGradient(0, b.y + b.h - 46, 0, b.y + b.h);
             vin.addColorStop(0, 'rgba(0,0,0,0)');
-            vin.addColorStop(1, 'rgba(0,0,0,0.55)');
+            vin.addColorStop(1, 'rgba(0,0,0,0.60)');
             g.fillStyle = vin;
             g.fillRect(b.x, b.y + b.h - 46, b.w, 46);
             g.restore();
 
             // contorno chanfrado suave
-            g.strokeStyle = 'rgba(255,255,255,0.17)';
+            g.strokeStyle = 'rgba(230,220,255,0.22)';
             g.lineWidth = 1.5;
             rrect(b.x - 0.75, b.y - 0.75, b.w + 1.5, b.h + 1.5, 12.5);
             g.stroke();
 
             // aresta superior luminosa — o "palco" da gameplay
             g.save();
-            g.strokeStyle = 'rgba(255,255,255,0.92)';
-            g.lineWidth = 2.5;
-            g.shadowColor = 'rgba(255,255,255,0.5)';
-            g.shadowBlur = 8;
+            g.strokeStyle = 'rgba(255,255,255,0.94)';
+            g.lineWidth = 2.6;
+            g.shadowColor = 'rgba(200,170,255,0.65)';
+            g.shadowBlur = 9;
             g.beginPath();
             g.moveTo(b.x + 13, b.y + 1.2);
             g.lineTo(b.x + b.w - 13, b.y + 1.2);
             g.stroke();
             g.restore();
 
-            // ===== [v8] CHÃO PREMIUM: cristais de éter, capim seco e runas-mãe =====
-            // CRISTAIS DE ÉTER: clusters roxos facetados nascendo da aresta
+            // CRISTAIS DE ÉTER: clusters facetados com halo sutil na base
             const nCry = 2 + Math.floor(rt() * 3);
             for (let ci = 0; ci < nCry; ci++) {
                 const cxx = b.x + 14 + rt() * (b.w - 28);
-                const ch2 = 4 + rt() * 8;
-                const cw = 2 + rt() * 2.5;
+                const ch2 = 5 + rt() * 8;
+                const cw = 2.2 + rt() * 2.4;
                 g.save();
-                g.globalAlpha = 0.9;
+                const cg = g.createRadialGradient(cxx, b.y - 2, 1, cxx, b.y - 2, ch2 * 2);
+                cg.addColorStop(0, 'rgba(182,135,255,0.24)');
+                cg.addColorStop(1, 'rgba(182,135,255,0)');
+                g.fillStyle = cg;
+                g.fillRect(cxx - ch2 * 2, b.y - ch2 * 2, ch2 * 4, ch2 * 2.2);
+                g.globalAlpha = 0.92;
                 for (let spike = 0; spike < 3; spike++) {
                     const sx = cxx + (spike - 1) * cw * 0.95;
-                    const sh2 = ch2 * (spike === 1 ? 1.3 : 0.65);
-                    g.fillStyle = spike === 1 ? '#b48aff' : '#8e63d9';
+                    const sh2 = ch2 * (spike === 1 ? 1.35 : 0.68);
+                    g.fillStyle = spike === 1 ? '#bb94ff' : '#855ad4';
                     g.beginPath();
-                    g.moveTo(sx - cw * 0.42, b.y + 1);
+                    g.moveTo(sx - cw * 0.44, b.y + 1);
                     g.lineTo(sx, b.y - sh2);
-                    g.lineTo(sx + cw * 0.42, b.y + 1);
+                    g.lineTo(sx + cw * 0.44, b.y + 1);
                     g.closePath();
                     g.fill();
-                    // facetada: meia-face mais clara (luz do cristal)
-                    g.fillStyle = 'rgba(240,225,255,0.35)';
+                    g.fillStyle = 'rgba(248,236,255,0.44)';
                     g.beginPath();
                     g.moveTo(sx, b.y - sh2);
-                    g.lineTo(sx + cw * 0.42, b.y + 1);
-                    g.lineTo(sx + cw * 0.1, b.y + 1);
+                    g.lineTo(sx + cw * 0.44, b.y + 1);
+                    g.lineTo(sx + cw * 0.08, b.y + 1);
                     g.closePath();
                     g.fill();
                 }
-                // brilho vivo no topo do cristão
-                g.globalAlpha = 0.55;
-                g.fillStyle = '#efe2ff';
-                g.fillRect(cxx - 0.8, b.y - ch2 * 1.12, 1.6, ch2 * 0.7);
+                g.globalAlpha = 0.62;
+                g.fillStyle = '#f5ebff';
+                g.fillRect(cxx - 0.8, b.y - ch2 * 1.15, 1.6, ch2 * 0.72);
                 g.restore();
             }
 
-            // CAPIM SECO: tufos escuros em silhueta na aresta (natureza retomando)
+            // CAPIM SECO
             g.strokeStyle = 'rgba(28,24,40,0.92)';
             g.lineWidth = 1;
             const nG = 3 + Math.floor(rt() * 4);
@@ -3154,25 +3186,25 @@ class Game {
                 }
             }
 
-            // RUNA-MÃE acesa: selo arcano brilhando na fachada de pedra
+            // RUNA-MÃE acesa
             if (rt() < 0.85) {
                 const rx = b.x + b.w * (0.25 + rt() * 0.5);
                 const ry = b.y + 28 + rt() * Math.max(8, b.h - 56);
                 const rr3 = 6 + rt() * 6;
                 g.save();
                 g.translate(rx, ry);
-                const rgGlow = g.createRadialGradient(0, 0, 1, 0, 0, rr3 * 2.6);
-                rgGlow.addColorStop(0, 'rgba(190,150,255,0.26)');
-                rgGlow.addColorStop(1, 'rgba(190,150,255,0)');
+                const rgGlow = g.createRadialGradient(0, 0, 1, 0, 0, rr3 * 2.8);
+                rgGlow.addColorStop(0, 'rgba(195,155,255,0.30)');
+                rgGlow.addColorStop(1, 'rgba(195,155,255,0)');
                 g.fillStyle = rgGlow;
-                g.fillRect(-rr3 * 2.6, -rr3 * 2.6, rr3 * 5.2, rr3 * 5.2);
+                g.fillRect(-rr3 * 2.8, -rr3 * 2.8, rr3 * 5.6, rr3 * 5.6);
                 g.rotate(Math.PI / 4);
-                g.strokeStyle = 'rgba(205,170,255,0.7)';
+                g.strokeStyle = 'rgba(215,180,255,0.75)';
                 g.lineWidth = 1.5;
                 g.strokeRect(-rr3 * 0.5, -rr3 * 0.5, rr3, rr3);
                 g.rotate(-Math.PI / 4);
-                g.fillStyle = '#dcc6ff';
-                g.beginPath(); g.arc(0, 0, 1.9, 0, Math.PI * 2); g.fill();
+                g.fillStyle = '#e5d4ff';
+                g.beginPath(); g.arc(0, 0, 2, 0, Math.PI * 2); g.fill();
                 g.restore();
             }
         });
@@ -3204,6 +3236,12 @@ class Game {
                 }
             }
             if (e.code === 'Escape') {
+                const devCon = document.getElementById('dev-console');
+                if (devCon && !devCon.classList.contains('hidden')) {
+                    devCon.classList.add('hidden');
+                    canvas.focus();
+                    return;
+                }
                 audioManager.playWav('botton');
                 const perkModalAberto = !document.getElementById('perk-modal').classList.contains('hidden');
                 if (perkModalAberto) { togglePerkModal(); } 
@@ -3229,6 +3267,12 @@ class Game {
             this.input.keys[e.code] = true;
         });
         window.addEventListener('keyup', e => this.input.keys[e.code] = false);
+        const clearStuckInputs = () => {
+            this.input.keys = {};
+            if (this.player) this.player.jumpKeyHeld = false;
+        };
+        window.addEventListener('blur', clearStuckInputs);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) clearStuckInputs(); });
         canvas.addEventListener('mousemove', e => {
             const rect = canvas.getBoundingClientRect();
             this.input.mouse.x = (e.clientX - rect.left) * (canvas.width / rect.width);
@@ -3352,7 +3396,16 @@ class Game {
             this.state = 'PLAYING';
             this.paused = false;
             this._freezeAt = 0;
-            const fechar = ['upgrade-menu', 'boss-confirm-menu', 'pause-menu', 'gameover-screen'];
+            clearTimeout(this._meteorWarnTO);
+            clearTimeout(this._goldenWarnTO);
+            clearTimeout(this._tpTO1); clearTimeout(this._tpTO2); clearTimeout(this._tpTO3);
+            clearTimeout(this._cineWaveTO1); clearTimeout(this._cineWaveTO2);
+            clearTimeout(this._menuPickTO); clearInterval(this.menuTimer); clearTimeout(this.menuUnlockTimeout);
+            this._pickLock = false;
+            this.menuTimerPaused = false;
+            document.getElementById('meteor-warning').style.display = 'none';
+            document.getElementById('golden-warning').style.display = 'none';
+            const fechar = ['upgrade-menu', 'boss-confirm-menu', 'pause-menu', 'gameover-screen', 'game-over-menu'];
             for (const id of fechar) {
                 const el = document.getElementById(id);
                 if (el) el.classList.add('hidden');
@@ -3370,7 +3423,8 @@ class Game {
             this.lastMeteorSpawn = 0; // o primeiro cai JÁ
             document.getElementById('meteor-warning').style.display = 'block';
             audioManager.playSfx('meteor_alert');
-            setTimeout(() => { document.getElementById('meteor-warning').style.display = 'none'; }, Math.min(dur, 20000));
+            clearTimeout(this._meteorWarnTO);
+            this._meteorWarnTO = setTimeout(() => { document.getElementById('meteor-warning').style.display = 'none'; }, Math.min(dur, 20000));
             this.addFloatingText(this.width / 2, this.height / 2 - 30,
                 (currentLang === 'pt' ? 'CHUVA DE METEOROS! ' : 'METEOR SHOWER! ') + (dur / 1000) + 's', '#ff8833', 15);
         } else if (parts[0] === '/perk' && parts[1]) {
@@ -3475,8 +3529,30 @@ class Game {
     }
 
     start(charIndex) {
+        clearTimeout(this._meteorWarnTO);
+        clearTimeout(this._goldenWarnTO);
+        clearTimeout(this._tpTO1); clearTimeout(this._tpTO2); clearTimeout(this._tpTO3);
+        clearTimeout(this._cineWaveTO1); clearTimeout(this._cineWaveTO2);
+        clearTimeout(this._menuPickTO); clearInterval(this.menuTimer); clearTimeout(this.menuUnlockTimeout);
         this.state = 'PLAYING';
         this.paused = false;
+        this._freezeAt = 0;
+        this.menuTimerPaused = false;
+        this._pickLock = false;
+        this.waveLock = false;
+        this.simTime = 0;
+        this.hitStopUntil = 0;
+        this.shake = 0;
+        this.dmgFxUntil = 0;
+        this.dmgTiltUntil = 0;
+        this.pactDmgTaken = 1; this.pactSoulMult = 1; this.pactEnemyHp = 1;
+        this.pactKamiBonus = 0; this.pactStorm = false; this.pactWaveSouls = 0;
+        this.pactDmgMult = 1;
+        this.bloodlustUntil = 0; this.picksLeft = 0; this._pactsOffered = [];
+        this.guaranteeEpicNext = false;
+        this.finale = null; this.finaleDone = false; this.finaleHide = false;
+        this.streakCount = 0; this.streakLastKill = 0; this.streakMultiplier = 1;
+        this.lastThunderTime = Date.now();
         this.player = new Player(this.width / 2, this.height - 150, charIndex, window.selectedStaff || 1);
         // [v10] celular: o MAGO também fica maior (escala de OBJETO — nada de
         // zoom de câmera que corta as paredes da arena)
@@ -3485,8 +3561,10 @@ class Game {
             this.player.height = Math.round(this.player.height * 1.22);
         }
         this.bullets = []; this.enemies = []; this.particles = []; this.lightningEffects = []; this.floatingTexts = [];
+        this.shockwaves = [];
         this.cinematicShards = []; // [v4]
         this.meteors = [];
+        this.meteorRocks = []; this.meteorImpacts = [];
         this.wave = 1;
         this.luck = 1.0;
         this.kills = 0;
@@ -3495,11 +3573,18 @@ class Game {
         this.deathCause = null; // [v7]
         this.soulOrbs = []; // [v7]
         this.kamiCraters = []; // [v7]
+        this.meteorCraters = [];
         this.runStartTime = Date.now();
         this.meteorHitsThisRun = 0;
         if (this.player) { this.player.perfectRun = true; this.player.hurtThisWave = false; }
         this.applyMetaUpgrades();
         document.getElementById('teleport-ui').style.display = 'none';
+        document.getElementById('laser-ui').style.display = 'none';
+        document.getElementById('dash-ui').style.display = 'none';
+        document.getElementById('mana-shield-indicator').style.display = 'none';
+        document.getElementById('phoenix-indicator').style.display = 'none';
+        document.getElementById('meteor-warning').style.display = 'none';
+        document.getElementById('golden-warning').style.display = 'none';
         this.startWave();
     }
 
@@ -3528,6 +3613,10 @@ class Game {
         this.meteors = [];
         this.meteorWaveDuration = 0; // [v11] a chuva NATIVA dura 20s — não herda a duração de um /meteor
         this.lastMeteorSpawn = Date.now();
+        clearTimeout(this._meteorWarnTO);
+        clearTimeout(this._goldenWarnTO);
+        document.getElementById('meteor-warning').style.display = 'none';
+        document.getElementById('golden-warning').style.display = 'none';
         let eventShown = false;
 
         // Verificar Chuva de Meteoros
@@ -3536,7 +3625,7 @@ class Game {
             this.meteorWaveStartTime = Date.now();
             document.getElementById('meteor-warning').style.display = 'block';
             audioManager.playSfx('meteor_alert');
-            setTimeout(() => { document.getElementById('meteor-warning').style.display = 'none'; }, 20000);
+            this._meteorWarnTO = setTimeout(() => { document.getElementById('meteor-warning').style.display = 'none'; }, 20000);
             eventShown = true;
         }
 
@@ -3545,7 +3634,7 @@ class Game {
             this.isGoldenWave = true;
             document.getElementById('golden-warning').style.display = 'block';
             audioManager.playSfx('golden_alert');
-            setTimeout(() => { document.getElementById('golden-warning').style.display = 'none'; }, 3000);
+            this._goldenWarnTO = setTimeout(() => { document.getElementById('golden-warning').style.display = 'none'; }, 3000);
             eventShown = true;
         }
 
@@ -3643,13 +3732,15 @@ class Game {
     }
 
     startTeleport(fromLeft) {
+        clearTimeout(this._tpTO1); clearTimeout(this._tpTO2); clearTimeout(this._tpTO3);
         this.state = 'TELEPORTING';
         this.trackPauseStart(); // [FIX v4]
         let fadeElement = document.getElementById('teleport-fade');
         fadeElement.style.display = 'block';
-        setTimeout(() => fadeElement.style.opacity = 1, 10);
+        this._tpTO1 = setTimeout(() => { if (this.state === 'TELEPORTING') fadeElement.style.opacity = 1; }, 10);
         audioManager.playSfx('teleport');
-        setTimeout(() => {
+        this._tpTO2 = setTimeout(() => {
+            if (this.state !== 'TELEPORTING') { fadeElement.style.opacity = 0; fadeElement.style.display = 'none'; return; }
             this.player.x = fromLeft ? this.width - 150 : 100;
             this.player.y = 50;
             this.player.vy = 0;
@@ -3660,10 +3751,12 @@ class Game {
                 if (e.anchorX !== undefined) e.anchorX = newX;
             });
             fadeElement.style.opacity = 0;
-            setTimeout(() => {
+            this._tpTO3 = setTimeout(() => {
                 fadeElement.style.display = 'none';
-                this.state = 'PLAYING';
-                this.resumeFromFreeze(); // [FIX v4]
+                if (this.state === 'TELEPORTING') {
+                    this.state = 'PLAYING';
+                    this.resumeFromFreeze(); // [FIX v4]
+                }
             }, 700);
         }, 700);
     }
@@ -3689,8 +3782,9 @@ class Game {
         // [v4] DETONACAO em 3 atos: flash branco -> triplo anel de choque -> fragmentos
         this.cinematicFlashUntil = Date.now() + 520;
         this.spawnShockwave(cx, cy, 210, '#ffffff', 640, 5);
-        setTimeout(() => this.spawnShockwave(cx, cy, 300, '#bf00ff', 720, 4), 140);
-        setTimeout(() => this.spawnShockwave(cx, cy, 400, '#ffffff', 860, 3), 300);
+        clearTimeout(this._cineWaveTO1); clearTimeout(this._cineWaveTO2);
+        this._cineWaveTO1 = setTimeout(() => { if (this.state === 'BOSS_DEATH_CINEMATIC') this.spawnShockwave(cx, cy, 300, '#bf00ff', 720, 4); }, 140);
+        this._cineWaveTO2 = setTimeout(() => { if (this.state === 'BOSS_DEATH_CINEMATIC') this.spawnShockwave(cx, cy, 400, '#ffffff', 860, 3); }, 300);
         // fragmentos poligonais girando (casca do chefe se despedaçando)
         for (let i = 0; i < 30; i++) {
             const a = Math.random() * Math.PI * 2;
@@ -4770,7 +4864,7 @@ class Game {
             const fallX = 100 + Math.random() * (this.width - 200);
             const gy = this.groundBelow(fallX, -600);
             const targetY = (gy !== null ? gy : 650);
-            const damage = this.player.maxHp * (0.20 + intensity * 0.55);
+            const damage = this.player.maxHp * (0.16 + intensity * 0.36);
             this.meteors.push({
                 targetX: fallX, targetY: targetY,
                 x: fallX, y: -100 - Math.random() * 60,
@@ -5291,7 +5385,7 @@ class Game {
                 }
                 audioManager.playSfx('enemy_die');
                 const soulMult = e.isGolden ? 3 : 1;
-                if (Math.random() < Math.min(0.02, this.player.stats.soulChance * this.luck * soulMult)) {
+                if (Math.random() < Math.min(0.18, this.player.stats.soulChance * this.luck * soulMult)) {
                     // [v7] a alma VOA do inimigo até o mago (sucção, com som na chegada)
                     this.spawnSoulOrbs(e.x + e.width / 2, e.y + e.height / 2, Math.ceil(1 * this.streakMultiplier));
                 }
@@ -5643,8 +5737,9 @@ class Game {
         ctx.save();
         ctx.font = '10px "Press Start 2P"';
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#fff';
-        ctx.fillText(boss.enraged ? nome + ' — ' + TEXTS[currentLang].rage : nome, this.width / 2, by - 9);
+        ctx.fillStyle = boss.shieldActive ? '#7dffcf' : '#fff';
+        const titleStr = (boss.enraged ? nome + ' — ' + TEXTS[currentLang].rage : nome) + (boss.shieldActive ? ' [' + TEXTS[currentLang].bossShielded + ']' : '');
+        ctx.fillText(titleStr, this.width / 2, by - 9);
 
         // [v3] moldura chanfrada com glow (estetica hi-tech)
         const cut = 8;
@@ -5658,8 +5753,8 @@ class Game {
         frame(bx - 5, by - 5, bw + 10, 20);
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
         ctx.fill();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
-        ctx.shadowColor = 'rgba(255,255,255,0.45)'; ctx.shadowBlur = 7;
+        ctx.strokeStyle = boss.shieldActive ? '#5ff5b0' : '#fff'; ctx.lineWidth = boss.shieldActive ? 2 : 1.5;
+        ctx.shadowColor = boss.shieldActive ? 'rgba(95,245,176,0.7)' : 'rgba(255,255,255,0.45)'; ctx.shadowBlur = 7;
         ctx.stroke();
         ctx.shadowBlur = 0;
 
@@ -5668,7 +5763,7 @@ class Game {
         ctx.clip();
         ctx.fillStyle = 'rgba(255,255,255,0.5)';
         ctx.fillRect(bx, by, bw * ghostRatio, 10);
-        ctx.fillStyle = boss.enraged ? '#ff3333' : '#bf00ff';
+        ctx.fillStyle = boss.shieldActive ? '#4ad49a' : (boss.enraged ? '#ff3333' : '#bf00ff');
         ctx.fillRect(bx, by, bw * ratio, 10);
         ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1;
         for (let i = 1; i < 10; i++) {
@@ -5679,7 +5774,7 @@ class Game {
         }
         ctx.restore();
 
-        if (ratio < 0.3) {
+        if (ratio < 0.3 && !boss.shieldActive) {
             ctx.globalAlpha = 0.35 + Math.sin(Date.now() / 130) * 0.25;
             ctx.strokeStyle = '#ff3333';
             ctx.lineWidth = 2;
@@ -5974,7 +6069,9 @@ class Game {
                     setTimeout(() => ann.remove(), 1600);
                 } catch (e) { /* fallback silencioso */ }
 
-                setTimeout(() => {
+                clearTimeout(this._menuPickTO);
+                this._menuPickTO = setTimeout(() => {
+                    if (this.state !== 'UPGRADE_MENU') return;
                     menu.classList.add('hidden');
                     container.classList.remove('choosing');
                     this.resumeFromFreeze(); // [FIX v4] timers voltam de onde pararam
@@ -6039,7 +6136,9 @@ class Game {
                 }
                 container.classList.add('choosing');
                 pcard.classList.add('picked');
-                setTimeout(() => {
+                clearTimeout(this._menuPickTO);
+                this._menuPickTO = setTimeout(() => {
+                    if (this.state !== 'UPGRADE_MENU') return;
                     menu.classList.add('hidden');
                     container.classList.remove('choosing');
                     this.resumeFromFreeze();
@@ -6054,7 +6153,9 @@ class Game {
             container.appendChild(pcard);
         }
 
+        this.menuTimerPaused = false;
         this.menuTimer = setInterval(() => {
+            if (this.menuTimerPaused || this.state !== 'UPGRADE_MENU') return;
             secondsLeft--;
             timerText.innerText = secondsLeft + "s";
             timerBar.style.width = (secondsLeft / 20 * 100) + "%";
@@ -6101,40 +6202,46 @@ class Game {
         let seed = 987654321;
         const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
-        // nebulosas profundas (manchas violeta suaves — profundidade do ceu)
-        const nebs = [[240, 130, 320, 0.10], [880, 70, 260, 0.07], [1330, 260, 340, 0.08], [600, 300, 360, 0.05], [1150, 430, 300, 0.05]];
+        // nebulosas profundas multi-matiz (profundidade do cosmos)
+        const nebs = [
+            [240, 130, 340, 0.11, '122,72,214', '84,46,158'],
+            [880, 75, 290, 0.08, '76,104,218', '42,60,150'],
+            [1330, 260, 360, 0.09, '156,64,196', '78,34,126'],
+            [600, 300, 380, 0.06, '110,66,200', '52,28,118'],
+            [1150, 420, 320, 0.06, '178,74,166', '68,26,96']
+        ];
         for (let n = 0; n < nebs.length; n++) {
             const nb = nebs[n];
             const gN = s.createRadialGradient(nb[0], nb[1], 10, nb[0], nb[1], nb[2]);
-            gN.addColorStop(0, 'rgba(122,72,214,' + nb[3].toFixed(3) + ')');
-            gN.addColorStop(0.55, 'rgba(84,46,158,' + (nb[3] * 0.55).toFixed(3) + ')');
-            gN.addColorStop(1, 'rgba(40,20,80,0)');
+            gN.addColorStop(0, 'rgba(' + nb[4] + ',' + nb[3].toFixed(3) + ')');
+            gN.addColorStop(0.55, 'rgba(' + nb[5] + ',' + (nb[3] * 0.55).toFixed(3) + ')');
+            gN.addColorStop(1, 'rgba(30,15,65,0)');
             s.fillStyle = gN;
             s.beginPath(); s.arc(nb[0], nb[1], nb[2], 0, Math.PI * 2); s.fill();
         }
 
-        // [v5] o "saturno" da esquerda foi REMOVIDO — o céu agora é só estrelas
-        // e o buraco negro grandão da direita (muito mais limpo e separado)
-
-        // estrelas deterministicas em 3 profundidades (30% delas violeta)
+        // estrelas deterministicas em 3 profundidades e temperaturas de cor
         this.starTwinkle = [];
-        for (let i = 0; i < 175; i++) {
+        for (let i = 0; i < 190; i++) {
             const x = Math.floor(rnd() * this.width);
             const y = Math.floor(rnd() * this.height * 0.78);
             const depth = rnd();
             const sz = depth > 0.88 ? 3 : (depth > 0.55 ? 2 : 1);
-            const a = 0.10 + depth * 0.55;
-            const violet = rnd() < 0.3;
-            s.fillStyle = violet ? 'rgba(202,172,255,' + a.toFixed(3) + ')' : 'rgba(255,255,255,' + a.toFixed(3) + ')';
+            const a = 0.12 + depth * 0.58;
+            const tonePick = rnd();
+            const col = tonePick < 0.28 ? '#caacff' : (tonePick < 0.44 ? '#c4e0ff' : (tonePick < 0.55 ? '#ffe6ba' : '#ffffff'));
+            s.save();
+            s.globalAlpha = a;
+            s.fillStyle = col;
             s.fillRect(x, y, sz, sz);
-            if (depth > 0.92) {
-                s.fillStyle = violet ? 'rgba(202,172,255,' + (a * 0.45).toFixed(3) + ')' : 'rgba(255,255,255,' + (a * 0.45).toFixed(3) + ')';
-                s.fillRect(x - 3, y + sz / 2 - 0.5, sz + 6, 1);
-                s.fillRect(x + sz / 2 - 0.5, y - 3, 1, sz + 6);
+            if (depth > 0.90) {
+                s.globalAlpha = a * 0.48;
+                s.fillRect(x - 3.5, y + sz / 2 - 0.5, sz + 7, 1);
+                s.fillRect(x + sz / 2 - 0.5, y - 3.5, 1, sz + 7);
             }
-            // [v5] estrelas VIVAS: as mais brilhantes piscam (fraco <-> forte)
-            if (depth > 0.45 && this.starTwinkle.length < 90) {
-                this.starTwinkle.push({ x: x, y: y, sz: sz, violet: violet, base: a,
+            s.restore();
+            if (depth > 0.45 && this.starTwinkle.length < 95) {
+                this.starTwinkle.push({ x: x, y: y, sz: sz, violet: tonePick < 0.28, color: col, base: a,
                     sp: 0.4 + rnd() * 1.0, ph: rnd() * Math.PI * 2, amp: 0.22 + rnd() * 0.38 });
             }
         }
@@ -6375,12 +6482,12 @@ class Game {
         hgr.addColorStop(1, 'rgba(4,2,9,0.82)');
         hg.fillStyle = hgr;
         hg.fillRect(0, 0, this.width, 175);
-        const hline = hg.createLinearGradient(0, 0, this.width, 0);
+        const hline = hg.createLinearGradient(0, 42, 0, 94);
         hline.addColorStop(0, 'rgba(150,105,255,0)');
-        hline.addColorStop(0.5, 'rgba(175,130,255,0.28)');
+        hline.addColorStop(0.5, 'rgba(165,120,255,0.09)');
         hline.addColorStop(1, 'rgba(150,105,255,0)');
         hg.fillStyle = hline;
-        hg.fillRect(0, 66, this.width, 2);
+        hg.fillRect(0, 42, this.width, 52);
         this.horizonCanvas = hc;
 
         // ===== [v5] sprite do brilho de brasa (fogo leve das ruínas) =====
@@ -6462,17 +6569,17 @@ class Game {
         // [v7] disco mais denso: 84 trechos de plasma (o movimento kepleriano
         // da v7 precisa de massa pra LER como um fluido orbitando)
         const disk = [];
-        for (let i = 0; i < 84; i++) {
-            const r = 1.10 + Math.pow(Math.random(), 1.5) * 1.55; // denso perto do horizonte
+        for (let i = 0; i < 96; i++) {
+            const r = 1.10 + Math.pow(Math.random(), 1.55) * 1.58; // denso perto do horizonte
             disk.push({
                 r: r,
                 a: Math.random() * Math.PI * 2,
                 w: 1.05 / Math.pow(r, 1.5),            // KEPLERIANO: perto = rápido
-                span: 0.42 + Math.random() * 0.55,     // arcos LONGOS: fluem e se fundem
-                lw: 3.5 + Math.random() * 5 + Math.max(0, 2.6 - r) * 2.8, // grosso perto
+                span: 0.36 + Math.random() * 0.50,     // arcos LONGOS: fluem e se fundem
+                lw: 1.6 + Math.random() * 2.5 + Math.max(0, 2.4 - r) * 1.4, // filamentos finos e sedosos
                 seed: Math.random() * 6.28,
-                jy: (Math.random() - 0.5) * 0.34,      // desalinho = GROSURA do halo
-                hot: Math.random() < 0.26              // hot spots ocasionais
+                jy: (Math.random() - 0.5) * 0.30,      // desalinho = profundidade do halo
+                hot: Math.random() < 0.22              // hot spots ocasionais
             });
         }
         // paleta TÉRMICA pré-computada: branco-quente -> âmbar -> laranja -> roxo
@@ -6653,16 +6760,13 @@ class Game {
                 const tw = st.base + Math.sin(t * st.sp * twF + st.ph) * st.amp;
                 if (tw <= 0.03) continue;
                 g.globalAlpha = Math.min(1, tw);
-                g.fillStyle = st.violet ? '#caacff' : '#ffffff';
+                g.fillStyle = st.color || (st.violet ? '#caacff' : '#ffffff');
                 g.fillRect(st.x, st.y, st.sz, st.sz);
             }
             g.restore();
         }
 
         const px = (this.player && this.state !== 'MENU') ? (this.player.x + this.player.width / 2) : this.width / 2 + Math.sin(t * 0.06) * 240;
-        // [v15] A GRADE HI-TECH MORRE NO FIM DO MUNDO: grade de laboratório
-        // contra o vazio do apocalipse lia como ARTEFATO (rastro fantasma
-        // por cima do nada). Só existe com o mundo vivo.
         if (this.state !== 'FINALE') {
             const gx = -(((px - this.width / 2) * 0.03) % 96);
             g.save();
@@ -6675,9 +6779,6 @@ class Game {
             g.restore();
         }
 
-        // [v11] O CÉU ADOECE CONFORME AS WAVES PASSAM: um véu rubro-violeta cada
-        // vez mais denso — na wave 1 é imperceptível, na 9999 o céu inteiro está
-        // em brasa. É o anúncio silencioso do fim, o tempo TODO da partida.
         {
             let fkPre = Math.max(0, Math.min(1, (this.wave - 1) / 9998));
             if (fkPre > 0.02 && this.state !== 'MENU') {
@@ -6688,386 +6789,342 @@ class Game {
                 g.fillStyle = sg2;
                 g.fillRect(0, 0, this.width, this.height);
             }
-            // [v11] O VAZIO DO FINALE: quando o buraco negro supermassivo já cobre
-            // o céu, o que sobra de estrelas/horizonte atrás dele MORRE em preto
-            // (fica ATRÁS do buraco e da cidade — eles continuam por cima)
             if (this.state === 'FINALE' && this.finale && (this.finale.voidAlpha || 0) > 0.003) {
                 g.fillStyle = 'rgba(2,1,7,' + Math.min(1, this.finale.voidAlpha).toFixed(3) + ')';
                 g.fillRect(0, 0, this.width, this.height);
             }
         }
 
-        // [v6] BURACO NEGRO SUPERMASSIVO — o espaço-tempo distorcendo AO VIVO
+        // [v6+] BURACO NEGRO SUPERMASSIVO — horizonte vetorial nítido em qualquer escala
         if (this.blackHole) {
             const bh = this.blackHole;
-            // [v11] O ANÚNCIO DO FIM AGORA É A PARTIDA INTEIRA: o buraco negro
-            // cresce WAVE POR WAVE desde a wave 1 — onde ele é o tamanho padrão
-            // lá no fundo à direita — até a 9999, onde chega ao DOBRO do tamanho
-            // bem no CENTRO da tela (era pra ter sido assim desde a v10: o ramp
-            // antigo só ligava na wave 9000 e as waves 2000/4000/5000 ficavam
-            // iguais). E no FINALE ele continua crescendo MUITO mais, como se
-            // estivesse se APROXIMANDO pra engolir tudo (bhGrow).
             const fk = Math.max(0, Math.min(1, (this.wave - 1) / 9998));
             const bhGrow = (this.finale && this.finale.bhGrow) || 0;
-            // [v12] O DRAMA escala com o buraco: no finale tudo nele intensifica
-            // (ondas de lente mais fortes, mais matéria caindo, anel mais vivo)
             const finG = Math.min(3, bhGrow);
             const R = bh.shadowR * (1 + fk + bhGrow);
-            const bkc = Math.min(1, fk + bhGrow); // posição: para no CENTRO
+            const bkc = Math.min(1, fk + bhGrow);
             const bx = bh.x + (this.width / 2 - bh.x) * bkc;
             const by = bh.y + (this.height / 2 - bh.y) * bkc;
             const bNow = performance.now();
             const bDt = Math.min(50, bNow - (this._bhLastT || bNow)) / 1000;
             this._bhLastT = bNow;
             const bt = bNow / 1000;
-            // [v13] PRECESSÃO: no finale o disco inteiro INCLINA devagar —
-            // o Gargantua se ajeitando pro jantar (fora do finale: estático)
+            const diskA = (this.state === 'FINALE' && this.finale && this.finale.bhDiskAlpha != null)
+                ? Math.max(0, Math.min(1, this.finale.bhDiskAlpha)) : 1;
             const rot = -0.14 + (this.state === 'FINALE' ? Math.sin(bt * 0.055) * 0.09 : 0);
             const cosR = Math.cos(rot), sinR = Math.sin(rot);
-            const proj = (ex, ey) => [bx + ex * cosR - ey * sinR, by + ex * sinR + ey * cosR];
 
-            // 0) bruma violeta respirando (o campo gravitacional "pesa" no ar)
-            // [v11] escala junto com R (antes ficava no tamanho nativo e o disco
-            // de acreção crescia enquanto o halo ficava pequeno)
-            g.save();
-            g.globalAlpha = 0.85 + Math.sin(bt * 0.3) * 0.12;
-            const hzS = bh.haze.width * (R / bh.shadowR);
-            g.drawImage(bh.haze, bx - hzS / 2, by - hzS / 2, hzS, hzS);
-            g.restore();
+            // 0) bruma violeta respirando
+            if (diskA > 0.01) {
+                g.save();
+                g.globalAlpha = (0.85 + Math.sin(bt * 0.3) * 0.12) * diskA;
+                const hzS = bh.haze.width * (R / bh.shadowR);
+                g.drawImage(bh.haze, bx - hzS / 2, by - hzS / 2, hzS, hzS);
+                g.restore();
+            }
 
             const passos = bh.disk;
-            const lim = Math.min(passos.length, ([64, 44, 28][Perf.level] || 44) + (finG > 0.2 ? 14 : 0)); // [v13] no finale o disco ENGROSSA (está se alimentando)
+            const lim = Math.min(passos.length, ([64, 44, 28][Perf.level] || 44) + (finG > 0.2 ? 14 : 0));
             const pal = bh.pal || this._bhPal;
             const cor = (heat, dop) => pal[(heat > 0.72 ? 0 : heat > 0.45 ? 1 : heat > 0.22 ? 2 : 3) * 2 + (dop > 0.58 ? 1 : 0)];
             const heatOf = (p) => Math.max(0, 1 - (p.r - 1.10) / 1.55);
             const dopOf = (p) => 0.5 - 0.5 * Math.cos(p.a - Math.PI);
 
-            // [v7] MOVIMENTO KEPLERIANO de verdade: o plasma ORBITA — ferve colado
-            // no horizonte e arrasta lá fora. O disco agora FLUI (não é quadro parado)
             if (this.state !== 'PAUSED' && !this.paused) {
-                for (let pi = 0; pi < passos.length; pi++) passos[pi].a += passos[pi].w * bDt * (1.5 + finG * 0.45); // [v13] acelera ao se alimentar
+                for (let pi = 0; pi < passos.length; pi++) passos[pi].a += passos[pi].w * bDt * (1.5 + finG * 0.45);
             }
 
-            // ===== LENTE GRAVITACIONAL — o disco de TRÁS é DOBRADO por cima
-            // da sombra: mesma largura orbital (fundindo com o disco frontal
-            // nas laterais) e altura comprimida junto ao photon ring. É a
-            // assinatura Gargantua/M87*: não é um anel, é o próprio disco.
-            g.save();
-            g.translate(bx, by);
-            g.rotate(rot);
-            g.globalCompositeOperation = 'lighter';
-            g.lineCap = 'round';
-            // corpo-base do halo: meia-elipse vertical GROSSA, COLADA na
-            // borda superior da sombra (o arco "abraça" o buraco negro)
-            g.globalAlpha = 0.15 + Math.min(0.10, finG * 0.04);
-            g.strokeStyle = '#ffce8a';
-            g.lineWidth = R * 0.13;
-            g.beginPath(); g.ellipse(0, 0, R * 1.42, R * 1.025, 0, Math.PI, Math.PI * 2); g.stroke();
-            g.globalAlpha = 0.12 + Math.min(0.08, finG * 0.03);
-            g.strokeStyle = '#c95cff';
-            g.lineWidth = R * 0.24;
-            g.beginPath(); g.ellipse(0, 0, R * 1.95, R * 1.055, 0, Math.PI + 0.05, Math.PI * 2 - 0.05); g.stroke();
-            // segmentos vivos: o plasma de trás espirra por cima (fino no
-            // ápice, grosso e quente nas laterais onde funde com o disco)
-            for (let i = 0; i < Math.min(passos.length, lim); i++) {
-                const p = passos[i];
-                const sa = Math.sin(p.a);
-                if (sa >= -0.02) continue; // só a metade de trás
-                const dop = dopOf(p), heat = heatOf(p);
-                const flick = 0.82 + Math.sin(bt * 2.4 + p.seed * 3) * 0.18;
-                const al = (0.32 + heat * 0.32 + dop * 0.42) * flick * (p.hot ? 1.5 : 1);
-                const rx = p.r * R;
-                const ry = R * (1.012 + (p.r - 1.10) * 0.050); // COLADO na borda, comprimido
-                const apex = Math.abs(Math.cos(p.a)); // 0 no topo, 1 nas laterais
+            if (diskA > 0.01) {
+                // LENTE GRAVITACIONAL SUPERIOR
                 g.save();
-                g.translate(0, p.jy * R * 0.22);
-                // rastro (motion blur do plasma subindo o arco)
-                g.globalAlpha = Math.min(0.5, al * 0.40);
-                g.strokeStyle = cor(heat * 0.6, 0);
-                g.lineWidth = p.lw * 0.6;
-                g.beginPath();
-                g.ellipse(0, 0, rx, ry, 0, p.a - p.span / 2 - 0.10, p.a - p.span * 0.18);
-                g.stroke();
-                // corpo vivo: fino no ápice, grosso nas laterais
-                g.globalAlpha = Math.min(0.9, al);
-                g.strokeStyle = cor(heat, dop);
-                g.lineWidth = p.lw * (0.35 + apex * 0.95); // ápice FINO, laterais cheias
-                g.beginPath();
-                g.ellipse(0, 0, rx, ry, 0, p.a - p.span / 2, p.a + p.span / 2);
-                g.stroke();
-                g.restore();
-            }
-            g.restore();
-
-            // [v7] A IMAGEM LENTEA DE BAIXO: a luz do disco de trás também dobra
-            // por BAIXO da sombra (a segunda dobra do Gargantua) — arco fino e quente
-            g.save();
-            g.translate(bx, by);
-            g.rotate(rot);
-            g.globalCompositeOperation = 'lighter';
-            g.lineCap = 'round';
-            for (let i = 0; i < Math.min(passos.length, lim); i++) {
-                const p = passos[i];
-                if (Math.sin(p.a) > -0.45) continue; // só o plasma que está atrás
-                const heat = heatOf(p), dop = dopOf(p);
-                const flick = 0.8 + Math.sin(bt * 2.2 + p.seed * 4) * 0.2;
-                const rx = p.r * R * 1.04;
-                const ry = R * (0.99 + (p.r - 1.10) * 0.030);
-                g.globalAlpha = Math.min(0.34, (0.08 + heat * 0.20 + dop * 0.10) * flick);
-                g.strokeStyle = cor(heat * 0.85, dop * 0.7);
-                g.lineWidth = p.lw * 0.45;
-                g.beginPath();
-                g.ellipse(0, R * 0.03, rx, ry, 0, Math.PI + 0.38, Math.PI * 2 - 0.38);
-                g.stroke();
-            }
-            g.restore();
-
-            // [v7] bloom volumétrico no ápice do halo (a luz "vaza" da lente)
-            g.save();
-            g.globalCompositeOperation = 'lighter';
-            g.globalAlpha = 0.55 + Math.sin(bt * 0.5) * 0.12 + Math.min(0.18, finG * 0.06);
-            const bs2 = R * (3.1 + Math.min(0.5, finG * 0.22));
-            g.drawImage(bh.bloom, bx - bs2 / 2, by - R * 1.05 - bs2 / 2, bs2, bs2);
-            g.restore();
-
-            // ===== a SOMBRA: horizonte de eventos, preto absoluto =====
-            // [v11] O FIX DO HORIZONTE COLADO: o sprite da sombra agora escala
-            // JUNTO com R (antes ele ficava no tamanho nativo de 102px — por isso
-            // na wave alta o disco de acreção crescia e o horizonte ficava
-            // "colado" pequeno, lendo como um anel SUPER LONGE do buraco).
-            // Tudo cresce JUNTO e GRUDADO: sombra, disco, halo, photon ring.
-            const breathe = 1 + Math.sin(bt * 0.55) * 0.008;
-            const sw = bh.sprite.width * (R / bh.shadowR) * breathe;
-            g.drawImage(bh.sprite, bx - sw / 2, by - sw / 2, sw, sw);
-            // PHOTON RING: círculo PERFEITO, fininho e aderente à borda —
-            // a assinatura óptica do horizonte (sem blur: aderente e uniforme)
-            g.save();
-            g.globalCompositeOperation = 'lighter';
-            // [PHOTON RING SÓ NO TOPO] a luz de fótons curva POR CIMA do
-            // horizonte — embaixo o disco frontal domina a borda. Nunca um
-            // anel completo (isso é planeta com anel, não buraco negro).
-            const rg = g.createLinearGradient(0, by - R * 1.6, 0, by);
-            rg.addColorStop(0, 'rgba(255,252,255,0.95)');
-            rg.addColorStop(1, 'rgba(230,215,255,0.55)');
-            // 3 camadas: núcleo BRANCO afiado -> corpo âmbar -> halo violeta
-            g.strokeStyle = rg;
-            g.lineWidth = Math.max(2.4, R * 0.008); // [v13] o anel ENGLECE junto com o horizonte (num Gargantua de tela inteira, 2px some)
-            g.beginPath();
-            g.arc(bx, by, (R + 1.2) * breathe, Math.PI + 0.22, Math.PI * 2 - 0.22);
-            g.stroke();
-            g.globalAlpha = 0.5;
-            g.lineWidth = Math.max(6, R * 0.016);
-            g.strokeStyle = 'rgba(255,214,150,0.55)';
-            g.beginPath();
-            g.arc(bx, by, (R + 2.2) * breathe, Math.PI + 0.26, Math.PI * 2 - 0.26);
-            g.stroke();
-            g.globalAlpha = 0.22;
-            g.lineWidth = Math.max(11, R * 0.026);
-            g.strokeStyle = 'rgba(210,170,255,0.5)';
-            g.beginPath();
-            g.arc(bx, by, (R + 3.5) * breathe, Math.PI + 0.3, Math.PI * 2 - 0.3);
-            g.stroke();
-            // [v12] NO FINALE o photon ring GANHA uma coroa violeta extra — o
-            // horizonte sob carga, prestes a engolir o mundo inteiro
-            // [v13] mais GROSSA e mais viva (o anel de um Gargantua faminto)
-            if (finG > 0.25) {
-                g.globalAlpha = Math.min(0.52, finG * 0.20);
-                g.lineWidth = Math.max(17, R * 0.030) + finG * 6;
-                g.strokeStyle = 'rgba(125,72,225,0.55)';
-                g.beginPath();
-                g.arc(bx, by, (R + 6.5) * breathe, Math.PI + 0.36, Math.PI * 2 - 0.36);
-                g.stroke();
-            }
-            // [v13] SEGUNDA IMAGEM do photon ring: um arco fino e fantasma um
-            // tico mais longe — a luz que dobrou DUAS voltas no horizonte
-            g.globalAlpha = 0.30;
-            g.lineWidth = Math.max(1.4, R * 0.004);
-            g.strokeStyle = 'rgba(255,238,255,0.85)';
-            g.beginPath();
-            g.arc(bx, by, (R * 1.05 + 1.5) * breathe, Math.PI + 0.34, Math.PI * 2 - 0.34);
-            g.stroke();
-            g.restore();
-
-            // ===== DISCO FRONTAL: massa de plasma quase de perfil, passando
-            // POR BAIXO da sombra — térmico + Doppler beaming =====
-            g.save();
-            g.translate(bx, by);
-            g.rotate(rot);
-            g.globalCompositeOperation = 'lighter';
-            g.lineCap = 'round'; // faixas que fluem
-            // [Gargantua] o plano do disco passa PELO CENTRO do buraco: a
-            // frente cruza na frente da METADE INFERIOR da sombra
-            const dyD = R * 0.30;
-            // corpo-base do disco (elipses contínuas, 4 faixas: adensando
-            // pra DENTRO, colado na borda do horizonte)
-            g.globalAlpha = 0.30;
-            g.strokeStyle = '#fff6e6';
-            g.lineWidth = R * 0.17;
-            g.beginPath(); g.ellipse(0, dyD, R * 1.18, R * 0.24, 0, 0.03, Math.PI - 0.03); g.stroke();
-            g.globalAlpha = 0.17;
-            g.strokeStyle = '#ffd28e';
-            g.lineWidth = R * 0.24;
-            g.beginPath(); g.ellipse(0, dyD, R * 1.38, R * 0.30, 0, 0.03, Math.PI - 0.03); g.stroke();
-            g.globalAlpha = 0.11;
-            g.strokeStyle = '#ff8f45';
-            g.lineWidth = R * 0.30;
-            g.beginPath(); g.ellipse(0, dyD, R * 1.80, R * 0.34, 0, 0.04, Math.PI - 0.04); g.stroke();
-            g.globalAlpha = 0.09;
-            g.strokeStyle = '#c95cff';
-            g.lineWidth = R * 0.34;
-            g.beginPath(); g.ellipse(0, dyD, R * 2.28, R * 0.40, 0, 0.05, Math.PI - 0.05); g.stroke();
-            // segmentos vivos do disco (keplerianos)
-            for (let i = 0; i < Math.min(passos.length, lim); i++) {
-                const p = passos[i];
-                const sa = Math.sin(p.a);
-                if (sa < 0.02) continue; // só a metade da frente
-                const dop = dopOf(p), heat = heatOf(p);
-                const flick = 0.82 + Math.sin(bt * 2.8 + p.seed * 3) * 0.18;
-                const al = (0.32 + heat * 0.40 + dop * 0.44) * flick * (p.hot ? 1.5 : 1);
-                const rx = p.r * R * (1 + Math.sin(bt * 1.5 + p.seed) * 0.012);
-                const ry = p.r * R * 0.27;
-                // rastro (motion blur orbital)
-                g.globalAlpha = Math.min(0.55, al * 0.45);
-                g.strokeStyle = cor(heat * 0.6, 0);
-                g.lineWidth = p.lw * 0.6;
-                g.beginPath();
-                g.ellipse(0, dyD, rx, ry, 0, p.a - p.span / 2 - 0.09, p.a - p.span * 0.2);
-                g.stroke();
-                // corpo vivo
-                g.globalAlpha = Math.min(0.95, al);
-                g.strokeStyle = cor(heat, dop);
-                g.lineWidth = p.lw * (0.85 + dop * 0.45 + heat * 0.3);
-                g.beginPath();
-                g.ellipse(0, dyD, rx, ry, 0, p.a - p.span / 2, p.a + p.span / 2);
-                g.stroke();
-            }
-            g.restore();
-
-            // [v7] aro interno QUENTE (ISCO): a borda do disco ferve colada na sombra
-            g.save();
-            g.translate(bx, by);
-            g.rotate(rot);
-            g.globalCompositeOperation = 'lighter';
-            g.strokeStyle = '#fff2d8';
-            g.globalAlpha = 0.40 + Math.sin(bt * 3.1) * 0.10;
-            g.lineWidth = 2.2;
-            g.beginPath(); g.ellipse(0, dyD, R * 1.14, R * 0.255, 0, 0.04, Math.PI - 0.04); g.stroke();
-            g.restore();
-
-            // ===== HOT SPOTS correndo pelo photon ring — só no arco superior
-            // (embaixo da sombra não há ring: o disco frontal cobre) =====
-            // [v12] no finale: MAIS faíscas correndo (e mais rápido)
-            {
-                const nHs = finG > 0.2 ? 6 : 3;
-                for (let i = 0; i < nHs; i++) {
-                    const ha = Math.PI + 0.3 + ((bt * (0.30 + finG * 0.08) + i / nHs) % 1) * (Math.PI - 0.6);
-                    for (let k = 0; k < 3; k++) {
-                        const ta = ha - k * 0.08;
-                        const hx = bx + Math.cos(ta) * (R + 2.5);
-                        const hy = by + Math.sin(ta) * (R + 2.5);
-                        g.globalAlpha = (k === 0 ? 0.95 : 0.5 / k);
-                        g.fillStyle = k === 0 ? '#ffffff' : '#ffd9a0';
-                        const s2 = 3.4 - k * 0.9;
-                        g.fillRect(hx - s2 / 2, hy - s2 / 2, s2, s2);
-                    }
-                }
-            }
-            g.globalAlpha = 1;
-
-            // 1e) matéria ESPAGUETIFICANDO: estica e dissolve no horizonte
-            // [v13] no finale o DOBRO de correntes de matéria caindo (banquete)
-            {
-                const infN = bh.infall.length * (finG > 0.5 ? 2 : 1);
-                for (let i = 0; i < infN; i++) {
-                    const s = bh.infall[i % bh.infall.length];
-                    const life = ((bt + (s.ph + (i >= bh.infall.length ? 0.41 : 0)) * s.dur) % s.dur) / s.dur;
-                    const ang = s.seed + bt * 0.22 + life * 3.1;
-                    const rr = R * (2.45 - life * 1.33);
-                    const ex = Math.cos(ang) * rr;
-                    const ey2 = Math.sin(ang) * rr * 0.30;
-                    const fx = bx + ex * cosR - ey2 * sinR;
-                    const fy = by + ex * sinR + ey2 * cosR;
-                    const fa = (0.55 - life * 0.32) * (1 + finG * 0.35);
-                    if (fa <= 0.04) continue;
-                    const stretch = 1 + life * (4.2 + finG * 1.2);
-                    const fsz = 2 + (1 - life) * 2.2;
+                g.translate(bx, by);
+                g.rotate(rot);
+                g.globalCompositeOperation = 'lighter';
+                g.lineCap = 'round';
+                g.globalAlpha = (0.16 + Math.min(0.10, finG * 0.04)) * diskA;
+                g.strokeStyle = '#ffce8a';
+                g.lineWidth = R * 0.13;
+                g.beginPath(); g.ellipse(0, 0, R * 1.42, R * 1.025, 0, Math.PI, Math.PI * 2); g.stroke();
+                g.globalAlpha = (0.12 + Math.min(0.08, finG * 0.03)) * diskA;
+                g.strokeStyle = '#c95cff';
+                g.lineWidth = R * 0.24;
+                g.beginPath(); g.ellipse(0, 0, R * 1.95, R * 1.055, 0, Math.PI + 0.05, Math.PI * 2 - 0.05); g.stroke();
+                for (let i = 0; i < Math.min(passos.length, lim); i++) {
+                    const p = passos[i];
+                    const sa = Math.sin(p.a);
+                    if (sa >= -0.02) continue;
+                    const dop = dopOf(p), heat = heatOf(p);
+                    const flick = 0.82 + Math.sin(bt * 2.4 + p.seed * 3) * 0.18;
+                    const al = (0.32 + heat * 0.32 + dop * 0.42) * flick * (p.hot ? 1.5 : 1);
+                    const rx = p.r * R;
+                    const ry = R * (1.012 + (p.r - 1.10) * 0.050);
+                    const apex = Math.abs(Math.cos(p.a));
                     g.save();
-                    g.globalAlpha = fa;
-                    g.translate(fx, fy);
-                    g.rotate(rot + ang + Math.PI / 2);
-                    g.fillStyle = life > 0.72 ? '#fff4ff' : '#a97fff';
-                    g.fillRect(-fsz * stretch / 2, -fsz / 2, fsz * stretch, fsz);
-                    g.restore();
-                }
-            }
-
-            // 1f) ONDAS DE LENTE: o espaço-tempo ondula saindo do horizonte
-            // [v12] no finale as ondas são MAIS, mais grossas e mais vivas
-            {
-                const nW = 3 + Math.floor(finG);
-                for (let i = 0; i < nW; i++) {
-                    const lp = (bt * 0.34 + i / nW) % 1;
-                    const lr = R + 6 + lp * R * 1.15;
-                    const la = (1 - lp) * (0.22 + finG * 0.09);
-                    if (la <= 0.02) continue;
-                    g.save();
-                    g.globalAlpha = la;
-                    g.strokeStyle = '#c9adff';
-                    g.lineWidth = 1.2 + finG * 0.28;
+                    g.translate(0, p.jy * R * 0.22);
+                    g.globalAlpha = Math.min(0.32, al * 0.30) * diskA;
+                    g.strokeStyle = cor(heat * 0.6, 0);
+                    g.lineWidth = p.lw * 0.55;
                     g.beginPath();
-                    g.ellipse(bx, by, lr, lr * 0.95, 0, 0, Math.PI * 2);
+                    g.ellipse(0, 0, rx, ry, 0, p.a - p.span / 2 - 0.10, p.a - p.span * 0.18);
+                    g.stroke();
+                    g.globalAlpha = Math.min(0.56, al * 0.54) * diskA;
+                    g.strokeStyle = cor(heat, dop);
+                    g.lineWidth = p.lw * (0.35 + apex * 0.72);
+                    g.beginPath();
+                    g.ellipse(0, 0, rx, ry, 0, p.a - p.span / 2, p.a + p.span / 2);
                     g.stroke();
                     g.restore();
                 }
+                g.restore();
+
+                // LENTE INFERIOR
+                g.save();
+                g.translate(bx, by);
+                g.rotate(rot);
+                g.globalCompositeOperation = 'lighter';
+                g.lineCap = 'round';
+                for (let i = 0; i < Math.min(passos.length, lim); i++) {
+                    const p = passos[i];
+                    if (Math.sin(p.a) > -0.45) continue;
+                    const heat = heatOf(p), dop = dopOf(p);
+                    const flick = 0.8 + Math.sin(bt * 2.2 + p.seed * 4) * 0.2;
+                    const rx = p.r * R * 1.04;
+                    const ry = R * (0.99 + (p.r - 1.10) * 0.030);
+                    g.globalAlpha = Math.min(0.34, (0.08 + heat * 0.20 + dop * 0.10) * flick) * diskA;
+                    g.strokeStyle = cor(heat * 0.85, dop * 0.7);
+                    g.lineWidth = p.lw * 0.45;
+                    g.beginPath();
+                    g.ellipse(0, R * 0.03, rx, ry, 0, Math.PI + 0.38, Math.PI * 2 - 0.38);
+                    g.stroke();
+                }
+                g.restore();
+
+                // bloom volumétrico no ápice
+                g.save();
+                g.globalCompositeOperation = 'lighter';
+                g.globalAlpha = (0.55 + Math.sin(bt * 0.5) * 0.12 + Math.min(0.18, finG * 0.06)) * diskA;
+                const bs2 = R * (3.1 + Math.min(0.5, finG * 0.22));
+                g.drawImage(bh.bloom, bx - bs2 / 2, by - R * 1.05 - bs2 / 2, bs2, bs2);
+                g.restore();
             }
 
-            // 1g) ESTRELAS DISTORCIDAS pela lente: perto do buraco negro a
-            //     luz estica tangencialmente — o céu se DEFORMA ao redor
-            if (this.starTwinkle) {
-                for (let i = 0; i < this.starTwinkle.length; i += 3) {
-                    const st = this.starTwinkle[i];
-                    const dx = st.x - bx, dy = st.y - by;
-                    const d = Math.hypot(dx, dy);
-                    if (d > R * 2.9 || d < R * 1.15) continue;
-                    const tang = Math.atan2(dy, dx) + Math.PI / 2;
-                    const len = ((1 - (d - R * 1.15) / (R * 1.75)) * 16 + 3) * (1 + Math.min(1.2, finG * 0.35)); // [v13] a lente estica o céu INTEIRO no finale
-                    g.save();
-                    g.globalAlpha = 0.30 + Math.sin(bt * 1.7 + st.ph) * 0.12;
-                    g.translate(st.x, st.y);
-                    g.rotate(tang);
-                    g.fillStyle = st.violet ? '#caacff' : '#ffffff';
-                    g.fillRect(-len / 2, -0.5, len, 1);
-                    g.restore();
+            // ===== SOMBRA VETORIAL NÍTIDA: zero pixelação mesmo em 5x no FINALE =====
+            const breathe = 1 + Math.sin(bt * 0.55) * 0.008;
+            const Rb = R * breathe;
+            const voidG = g.createRadialGradient(bx, by, Rb * 0.86, bx, by, Rb * 1.56);
+            voidG.addColorStop(0, 'rgba(0,0,0,0.72)');
+            voidG.addColorStop(0.55, 'rgba(0,0,0,0.34)');
+            voidG.addColorStop(1, 'rgba(0,0,0,0)');
+            g.fillStyle = voidG;
+            g.beginPath(); g.arc(bx, by, Rb * 1.56, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#000000';
+            g.beginPath(); g.arc(bx, by, Rb, 0, Math.PI * 2); g.fill();
+
+            if (diskA > 0.01) {
+                // PHOTON RING
+                g.save();
+                g.globalCompositeOperation = 'lighter';
+                const rg = g.createLinearGradient(0, by - R * 1.6, 0, by);
+                rg.addColorStop(0, 'rgba(255,252,255,0.96)');
+                rg.addColorStop(1, 'rgba(230,215,255,0.58)');
+                g.globalAlpha = diskA;
+                g.strokeStyle = rg;
+                g.lineWidth = Math.max(2.4, R * 0.009);
+                g.beginPath();
+                g.arc(bx, by, (R + 1.2) * breathe, Math.PI + 0.20, Math.PI * 2 - 0.20);
+                g.stroke();
+                g.globalAlpha = 0.52 * diskA;
+                g.lineWidth = Math.max(6, R * 0.017);
+                g.strokeStyle = 'rgba(255,214,150,0.60)';
+                g.beginPath();
+                g.arc(bx, by, (R + 2.2) * breathe, Math.PI + 0.25, Math.PI * 2 - 0.25);
+                g.stroke();
+                g.globalAlpha = 0.24 * diskA;
+                g.lineWidth = Math.max(11, R * 0.027);
+                g.strokeStyle = 'rgba(210,170,255,0.52)';
+                g.beginPath();
+                g.arc(bx, by, (R + 3.5) * breathe, Math.PI + 0.30, Math.PI * 2 - 0.30);
+                g.stroke();
+                if (finG > 0.25) {
+                    g.globalAlpha = Math.min(0.52, finG * 0.20) * diskA;
+                    g.lineWidth = Math.max(17, R * 0.030) + finG * 6;
+                    g.strokeStyle = 'rgba(125,72,225,0.55)';
+                    g.beginPath();
+                    g.arc(bx, by, (R + 6.5) * breathe, Math.PI + 0.36, Math.PI * 2 - 0.36);
+                    g.stroke();
+                }
+                g.globalAlpha = 0.32 * diskA;
+                g.lineWidth = Math.max(1.4, R * 0.0045);
+                g.strokeStyle = 'rgba(255,240,255,0.88)';
+                g.beginPath();
+                g.arc(bx, by, (R * 1.05 + 1.5) * breathe, Math.PI + 0.34, Math.PI * 2 - 0.34);
+                g.stroke();
+                g.restore();
+
+                // DISCO FRONTAL (Doppler beaming)
+                g.save();
+                g.translate(bx, by);
+                g.rotate(rot);
+                g.globalCompositeOperation = 'lighter';
+                g.lineCap = 'round';
+                const dyD = R * 0.30;
+                g.globalAlpha = 0.20 * diskA;
+                g.strokeStyle = '#fff6e6';
+                g.lineWidth = R * 0.14;
+                g.beginPath(); g.ellipse(0, dyD, R * 1.18, R * 0.24, 0, 0.03, Math.PI - 0.03); g.stroke();
+                g.globalAlpha = 0.14 * diskA;
+                g.strokeStyle = '#ffd28e';
+                g.lineWidth = R * 0.22;
+                g.beginPath(); g.ellipse(0, dyD, R * 1.38, R * 0.30, 0, 0.03, Math.PI - 0.03); g.stroke();
+                g.globalAlpha = 0.10 * diskA;
+                g.strokeStyle = '#ff8f45';
+                g.lineWidth = R * 0.28;
+                g.beginPath(); g.ellipse(0, dyD, R * 1.80, R * 0.34, 0, 0.04, Math.PI - 0.04); g.stroke();
+                g.globalAlpha = 0.08 * diskA;
+                g.strokeStyle = '#c95cff';
+                g.lineWidth = R * 0.32;
+                g.beginPath(); g.ellipse(0, dyD, R * 2.28, R * 0.40, 0, 0.05, Math.PI - 0.05); g.stroke();
+                for (let i = 0; i < Math.min(passos.length, lim); i++) {
+                    const p = passos[i];
+                    const sa = Math.sin(p.a);
+                    if (sa < 0.02) continue;
+                    const dop = dopOf(p), heat = heatOf(p);
+                    const flick = 0.82 + Math.sin(bt * 2.8 + p.seed * 3) * 0.18;
+                    const al = (0.28 + heat * 0.36 + dop * 0.36) * flick * (p.hot ? 1.35 : 1);
+                    const rx = p.r * R * (1 + Math.sin(bt * 1.5 + p.seed) * 0.012);
+                    const ry = p.r * R * 0.27;
+                    g.globalAlpha = Math.min(0.32, al * 0.34) * diskA;
+                    g.strokeStyle = cor(heat * 0.6, 0);
+                    g.lineWidth = p.lw * 0.55;
+                    g.beginPath();
+                    g.ellipse(0, dyD, rx, ry, 0, p.a - p.span / 2 - 0.09, p.a - p.span * 0.2);
+                    g.stroke();
+                    g.globalAlpha = Math.min(0.48, al * 0.50) * diskA;
+                    g.strokeStyle = cor(heat, dop);
+                    g.lineWidth = p.lw * (0.75 + dop * 0.35 + heat * 0.22);
+                    g.beginPath();
+                    g.ellipse(0, dyD, rx, ry, 0, p.a - p.span / 2, p.a + p.span / 2);
+                    g.stroke();
+                }
+                g.restore();
+
+                // aro interno ISCO
+                g.save();
+                g.translate(bx, by);
+                g.rotate(rot);
+                g.globalCompositeOperation = 'lighter';
+                g.strokeStyle = '#fff2d8';
+                g.globalAlpha = (0.55 + Math.sin(bt * 3.1) * 0.12) * diskA;
+                g.lineWidth = Math.max(2.0, R * 0.014);
+                g.beginPath(); g.ellipse(0, R * 0.30, R * 1.14, R * 0.255, 0, 0.04, Math.PI - 0.04); g.stroke();
+                g.restore();
+
+                // HOT SPOTS
+                {
+                    const nHs = finG > 0.2 ? 6 : 3;
+                    for (let i = 0; i < nHs; i++) {
+                        const ha = Math.PI + 0.3 + ((bt * (0.30 + finG * 0.08) + i / nHs) % 1) * (Math.PI - 0.6);
+                        for (let k = 0; k < 3; k++) {
+                            const ta = ha - k * 0.08;
+                            const hx = bx + Math.cos(ta) * (R + 2.5);
+                            const hy = by + Math.sin(ta) * (R + 2.5);
+                            g.globalAlpha = (k === 0 ? 0.95 : 0.5 / k) * diskA;
+                            g.fillStyle = k === 0 ? '#ffffff' : '#ffd9a0';
+                            const s2 = 3.4 - k * 0.9;
+                            g.fillRect(hx - s2 / 2, hy - s2 / 2, s2, s2);
+                        }
+                    }
+                }
+                g.globalAlpha = 1;
+
+                // matéria ESPAGUETIFICANDO
+                {
+                    const infN = bh.infall.length * (finG > 0.5 ? 2 : 1);
+                    for (let i = 0; i < infN; i++) {
+                        const s = bh.infall[i % bh.infall.length];
+                        const life = ((bt + (s.ph + (i >= bh.infall.length ? 0.41 : 0)) * s.dur) % s.dur) / s.dur;
+                        const ang = s.seed + bt * 0.22 + life * 3.1;
+                        const rr = R * (2.45 - life * 1.33);
+                        const ex = Math.cos(ang) * rr;
+                        const ey2 = Math.sin(ang) * rr * 0.30;
+                        const fx = bx + ex * cosR - ey2 * sinR;
+                        const fy = by + ex * sinR + ey2 * cosR;
+                        const fa = (0.55 - life * 0.32) * (1 + finG * 0.35) * diskA;
+                        if (fa <= 0.04) continue;
+                        const stretch = 1 + life * (4.2 + finG * 1.2);
+                        const fsz = 2 + (1 - life) * 2.2;
+                        g.save();
+                        g.globalAlpha = fa;
+                        g.translate(fx, fy);
+                        g.rotate(rot + ang + Math.PI / 2);
+                        g.fillStyle = life > 0.72 ? '#fff4ff' : '#a97fff';
+                        g.fillRect(-fsz * stretch / 2, -fsz / 2, fsz * stretch, fsz);
+                        g.restore();
+                    }
+                }
+
+                // ONDAS DE LENTE
+                {
+                    const nW = 3 + Math.floor(finG);
+                    for (let i = 0; i < nW; i++) {
+                        const lp = (bt * 0.34 + i / nW) % 1;
+                        const lr = R + 6 + lp * R * 1.15;
+                        const la = (1 - lp) * (0.22 + finG * 0.09) * diskA;
+                        if (la <= 0.02) continue;
+                        g.save();
+                        g.globalAlpha = la;
+                        g.strokeStyle = '#c9adff';
+                        g.lineWidth = 1.2 + finG * 0.28;
+                        g.beginPath();
+                        g.ellipse(bx, by, lr, lr * 0.95, 0, 0, Math.PI * 2);
+                        g.stroke();
+                        g.restore();
+                    }
+                }
+
+                // ESTRELAS DISTORCIDAS
+                if (this.starTwinkle) {
+                    for (let i = 0; i < this.starTwinkle.length; i += 3) {
+                        const st = this.starTwinkle[i];
+                        const dx = st.x - bx, dy = st.y - by;
+                        const d = Math.hypot(dx, dy);
+                        if (d > R * 2.9 || d < R * 1.15) continue;
+                        const tang = Math.atan2(dy, dx) + Math.PI / 2;
+                        const len = ((1 - (d - R * 1.15) / (R * 1.75)) * 16 + 3) * (1 + Math.min(1.2, finG * 0.35));
+                        g.save();
+                        g.globalAlpha = (0.30 + Math.sin(bt * 1.7 + st.ph) * 0.12) * diskA;
+                        g.translate(st.x, st.y);
+                        g.rotate(tang);
+                        g.fillStyle = st.violet ? '#caacff' : '#ffffff';
+                        g.fillRect(-len / 2, -0.5, len, 1);
+                        g.restore();
+                    }
+                }
+
+                // IMAGENS FANTASMA
+                if (Perf.level === 0 && this.starTwinkle) {
+                    for (let i = 1; i < this.starTwinkle.length; i += 4) {
+                        const st = this.starTwinkle[i];
+                        const dx = st.x - bx, dy = st.y - by;
+                        const d = Math.hypot(dx, dy);
+                        if (d > R * 2.7 || d < R * 1.30) continue;
+                        const rd = (R * R * 1.18) / d;
+                        const gx2 = bx + (dx / d) * rd, gy2 = by + (dy / d) * rd;
+                        const tang = Math.atan2(dy, dx) + Math.PI / 2;
+                        const len = 4 + (rd / R) * 5;
+                        g.save();
+                        g.globalAlpha = (0.20 + Math.sin(bt * 1.4 + st.ph) * 0.09) * diskA;
+                        g.translate(gx2, gy2);
+                        g.rotate(tang);
+                        g.fillStyle = st.violet ? '#caacff' : '#ffffff';
+                        g.fillRect(-len / 2, -0.5, len, 1);
+                        g.restore();
+                    }
                 }
             }
 
-            // [v7] IMAGENS FANTASMA: perto do anel de Einstein cada estrela ganha
-            // um gêmeo deslocado do outro lado (lente gravitacional de verdade)
-            if (Perf.level === 0 && this.starTwinkle) {
-                for (let i = 1; i < this.starTwinkle.length; i += 4) {
-                    const st = this.starTwinkle[i];
-                    const dx = st.x - bx, dy = st.y - by;
-                    const d = Math.hypot(dx, dy);
-                    if (d > R * 2.7 || d < R * 1.30) continue;
-                    const rd = (R * R * 1.18) / d; // raio espelhado pela lente
-                    const gx2 = bx + (dx / d) * rd, gy2 = by + (dy / d) * rd;
-                    const tang = Math.atan2(dy, dx) + Math.PI / 2;
-                    const len = 4 + (rd / R) * 5;
-                    g.save();
-                    g.globalAlpha = 0.20 + Math.sin(bt * 1.4 + st.ph) * 0.09;
-                    g.translate(gx2, gy2);
-                    g.rotate(tang);
-                    g.fillStyle = st.violet ? '#caacff' : '#ffffff';
-                    g.fillRect(-len / 2, -0.5, len, 1);
-                    g.restore();
-                }
-            }
-
-            // [v12] O VÉU DA MORTE: com o buraco engolindo o mundo, a luz morre
-            // nas BEIRAS da tela — o resto do universo se apaga ao redor dele
-            // (radial, por cima do brilho: a escuridão avança DE DENTRO pra fora)
             if (this.finale && this.state === 'FINALE' && finG > 0.2) {
-                const dv = Math.min(0.85, finG * 0.30);
+                const dv = Math.min(0.88, finG * 0.31);
                 const dg = g.createRadialGradient(bx, by, R * 0.9, bx, by, Math.max(this.width, this.height) * 0.82);
                 dg.addColorStop(0, 'rgba(4,1,10,0)');
                 dg.addColorStop(0.55, 'rgba(4,1,10,' + (dv * 0.45).toFixed(3) + ')');
@@ -7077,15 +7134,10 @@ class Game {
             }
         }
 
-
-        // [v11] SINGULARIDADE: no fim do FINALE o horizonte de eventos SOME —
-        // a luz do disco morre, o céu morre, tudo vira o vazio. Esse véu fica
-        // DEPOIS do buraco negro (mata o brilho residual) e ANTES da cidade
-        // (os últimos prédios de pé continuam visíveis até serem comidos).
         if (this.state === 'FINALE' && this.finale) {
             const dA = (this.finale.bhDiskAlpha != null) ? this.finale.bhDiskAlpha : 1;
             if (dA < 0.999) {
-                g.fillStyle = 'rgba(2,1,7,' + ((1 - dA) * 0.88).toFixed(3) + ')';
+                g.fillStyle = 'rgba(2,1,7,' + ((1 - dA) * 0.96).toFixed(3) + ')';
                 g.fillRect(0, 0, this.width, this.height);
             }
         }
@@ -7621,6 +7673,22 @@ class Game {
         }
 
         if (this.terrainCanvas) ctx.drawImage(this.terrainCanvas, 0, 0);
+        // pulso arcano vivo nos degraus e palco da plataforma
+        if (this.state !== 'FINALE') {
+            const pulseP = 0.08 + Math.sin(t * 2.2) * 0.04;
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = 'rgba(192,150,255,' + pulseP.toFixed(3) + ')';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < this.blocks.length; i++) {
+                const b = this.blocks[i];
+                ctx.beginPath();
+                ctx.moveTo(b.x + 14, b.y + 1.5);
+                ctx.lineTo(b.x + b.w - 14, b.y + 1.5);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
         // [v9] FRENESIMO: onda de brilho percorrendo o CHÃO (mais forte no boss)
         const Fz = this.frenzyLevel();
         if (Fz > 0.04 && this.state !== 'FINALE') {
@@ -8065,7 +8133,9 @@ class CompanionOrb {
             if (this.trailHistory.length > 4) this.trailHistory.shift();
         }
 
-        let now = Date.now(); let currentFireRate = this.player.stats.fireRate; 
+        let now = Date.now();
+        const blRate = (game.bloodlustUntil && now < game.bloodlustUntil) ? 0.625 : 1;
+        let currentFireRate = this.player.stats.fireRate * blRate;
         if (game.state !== 'BOSS_DEATH_CINEMATIC' && now - this.lastShot > currentFireRate) {
             let onScreenEnemies = game.enemies.filter(e => e.y > 0 && e.y < game.height && !e.dead);
             if (onScreenEnemies.length > 0 && !this.player.laserActive) { this.shoot(tier); this.lastShot = now; }
@@ -8088,9 +8158,15 @@ class CompanionOrb {
             let angle = Math.atan2((eyA + vyA * tA) - this.y, (exA + vxA * tA) - this.x);
             let mult = tier === 1 ? 0.3 : (tier === 2 ? 0.5 : 0.7);
             let dmg = this.player.stats.damage * mult;
-            if (Math.random() < this.player.stats.critChance) dmg *= this.player.stats.critDmg;
             if (this.player.hp < this.player.maxHp / 2) dmg *= 1.5;
-            let bulletStats = { ...this.player.stats, speed: 1.75, aimTarget: nearest };
+            if (typeof game !== 'undefined' && game.streakDamageMult) dmg *= game.streakDamageMult();
+            let orbCrit = false;
+            if (Math.random() < this.player.stats.critChance) {
+                dmg *= this.player.stats.critDmg;
+                orbCrit = true;
+                if (!this.player.critDealt) { this.player.critDealt = true; game.unlockAchievement('crit_first'); }
+            }
+            let bulletStats = { ...this.player.stats, speed: 1.75, aimTarget: nearest, isCritShot: orbCrit };
             if (this.player.perks.homing > 0) bulletStats.homingTier = this.player.perks.homing;
             if (this.player.perks.chainLightning > 0) bulletStats.chainTier = this.player.perks.chainLightning;
             if (this.player.perks.bouncing) bulletStats.bouncing = true;
@@ -8100,7 +8176,7 @@ class CompanionOrb {
             bulletStats.srcTag = 'orb'; // [v7] dano do orbe (gráfico de fim de run)
             bulletStats.staffSkin = this.player.staffIndex;
             bulletStats.color = this.player.staffIndex === 2 ? '#ffcc33' : (this.player.staffIndex === 3 ? '#38b6ff' : 'white');
-                        this.flashUntil = Date.now() + 200;
+            this.flashUntil = Date.now() + 200;
             game.bullets.push(ObjectPool.getBullet(this.x, this.y, angle, dmg, true, bulletStats));
             audioManager.playSfx('shoot');
         }
@@ -8108,6 +8184,8 @@ class CompanionOrb {
         draw(ctx) {
         const tier = this.player.perks.pursuingOrb;
         if (tier <= 0) return;
+        const eqAlpha = (game.state === 'FINALE' && game.finale && game.finale.equipAlpha != null) ? game.finale.equipAlpha : 1;
+        if (eqAlpha <= 0.01) return;
 
         const t = Date.now() / 1000;
         const pulse = 1 + Math.sin(t * 3.5) * 0.03;
@@ -8116,6 +8194,9 @@ class CompanionOrb {
         const flash = Date.now() < this.flashUntil;
         const coreSize = 30 * pulse * (flash ? 1.4 : 1);
 
+        ctx.save();
+        ctx.globalAlpha = eqAlpha;
+
         // ===== Rastro fantasma =====
         if (this.trailHistory.length > 0) {
             for (let i = 0; i < this.trailHistory.length; i++) {
@@ -8123,7 +8204,7 @@ class CompanionOrb {
                 const alpha = (i + 1) / this.trailHistory.length * 0.15;
                 const size = coreSize * (0.6 + i * 0.1);
                 ctx.save();
-                ctx.globalAlpha = alpha;
+                ctx.globalAlpha = alpha * eqAlpha;
                 ctx.drawImage(coreSprite, pos.x - size / 2, pos.y - size / 2, size, size);
                 ctx.restore();
             }
@@ -8131,7 +8212,7 @@ class CompanionOrb {
 
         // [v4] halo suave atras de tudo (o orbe "emite luz")
         ctx.save();
-        ctx.globalAlpha = 0.3 + Math.sin(t * 2.4) * 0.08;
+        ctx.globalAlpha = (0.3 + Math.sin(t * 2.4) * 0.08) * eqAlpha;
         const hsz = coreSize * 2.3;
         ctx.drawImage(coreSprite, this.x - hsz / 2, this.y - hsz / 2, hsz, hsz);
         ctx.restore();
@@ -8141,7 +8222,7 @@ class CompanionOrb {
         ctx.save();
         ctx.translate(this.x, this.y);
         ctx.rotate(t * 1.2);
-        ctx.globalAlpha = 0.35 + Math.sin(t * 2) * 0.05;
+        ctx.globalAlpha = (0.35 + Math.sin(t * 2) * 0.05) * eqAlpha;
         ctx.drawImage(OrbSprite.getRing(), -ringSize / 2, -ringSize / 2, ringSize, ringSize);
         ctx.restore();
 
@@ -8151,7 +8232,7 @@ class CompanionOrb {
             ctx.save();
             ctx.translate(this.x, this.y);
             ctx.rotate(-t * 2.0);
-            ctx.globalAlpha = 0.5;
+            ctx.globalAlpha = 0.5 * eqAlpha;
             ctx.drawImage(OrbSprite.getRingInner(), -innerSize / 2, -innerSize / 2, innerSize, innerSize);
             ctx.restore();
         }
@@ -8175,6 +8256,7 @@ class CompanionOrb {
             ctx.arc(sx, sy, Math.max(0.3, ss), 0, Math.PI * 2);
             ctx.fill();
         }
+        ctx.restore();
 
         // [v4] mini-orbes irmaos orbitando (eliptico = sensacao de profundidade 3D)
         for (let m = 0; m < 2; m++) {
@@ -8398,7 +8480,9 @@ class Player {
     constructor(x, y, charIndex, staffIndex = 1) {
         this.x = x; this.y = y; this.width = 62; this.height = 83; 
         this.vx = 0; this.vy = 0; this.grounded = false; this.color = CONFIG.colors.player; this.charIndex = charIndex; 
-        this.walkTimer = 0; this.hp = 100; this.maxHp = 100; this.staffIndex = staffIndex;
+        this.walkTimer = 0; this.walkBlend = 0; this.idleTime = 0;
+        this.staffAngle = -Math.PI / 2; this.staffRecoil = 0;
+        this.hp = 100; this.maxHp = 100; this.staffIndex = staffIndex;
         
         this.stats = { speed: CONFIG.playerSpeed, jumpPower: CONFIG.jumpForce, damage: 10, fireRate: 1150, critChance: 0.05, critDmg: 2.0, lifesteal: 0, soulChance: 0.01, pierce: 0, projSize: 4, jumpsMax: 1, defense: 0 };
         this.jumpsLeft = 0; this.perksCounts = {}; 
@@ -8492,6 +8576,9 @@ class Player {
                     else if (tier >= 3) pct = isBoss ? 0.04 : 0.10;
                     let dmg = e.maxHp * pct;
                     e.takeDamage(dmg, false, 'laser');
+                    if (game.particles.length < game.particleCap) {
+                        game.createExplosion(ep.x, ep.y, '#ff85a8', 4, 4, 4, 240);
+                    }
                 }
             }
         });
@@ -8519,31 +8606,49 @@ class Player {
         const imgKey = `cajado${this.staffIndex}`;
         const img = ASSETS.images[imgKey];
         if (!img || !img.complete || img.naturalHeight === 0) return;
+        const eqAlpha = (game.state === 'FINALE' && game.finale && game.finale.equipAlpha != null) ? game.finale.equipAlpha : 1;
+        if (eqAlpha <= 0.01) return;
 
-        const bobY = Math.sin(this.walkTimer) * 3;
+        const walkBob = Math.sin(this.walkTimer) * 3 * (this.walkBlend || 0);
+        const idleBob = Math.sin((this.idleTime || 0) * 2.1) * 1.4 * (1 - (this.walkBlend || 0));
+        const bobY = walkBob + idleBob;
         const pivotX = this.x + this.width / 2;
         const pivotY = this.y + bobY + this.height * 0.9;
-        const angle = Math.atan2(game.input.mouse.y - pivotY, game.input.mouse.x - pivotX);
+        const angle = (this.staffAngle != null) ? this.staffAngle : Math.atan2(game.input.mouse.y - pivotY, game.input.mouse.x - pivotX);
+        const recoil = this.staffRecoil || 0;
 
         const imgH = this.height * 1.2;
         const imgW = imgH * (img.naturalWidth / img.naturalHeight) * 0.85;
         const baseOffset = this.height * 0.1;
 
         ctx.save();
-        ctx.translate(pivotX, pivotY);
+        ctx.globalAlpha = eqAlpha;
+        ctx.translate(pivotX - Math.cos(angle) * recoil, pivotY - Math.sin(angle) * recoil);
         ctx.rotate(angle + Math.PI / 2);
         ctx.drawImage(img, -imgW / 2, -(imgH - baseOffset), imgW, imgH);
         ctx.restore();
 
+        // aura suave na ponta do cajado
+        const tipLen = this.height * 1.1 - recoil;
+        const mx = pivotX + Math.cos(angle) * tipLen;
+        const my = pivotY + Math.sin(angle) * tipLen;
+        const staffGlowCol = this.staffIndex === 2 ? '255,204,51' : (this.staffIndex === 3 ? '56,182,255' : '220,205,255');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = (0.28 + Math.sin(Date.now() * 0.008) * 0.10) * eqAlpha;
+        const sg = ctx.createRadialGradient(mx, my, 1, mx, my, 14);
+        sg.addColorStop(0, 'rgba(' + staffGlowCol + ',0.95)');
+        sg.addColorStop(1, 'rgba(' + staffGlowCol + ',0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(mx, my, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
         // [JUICE] clarao do disparo na ponta do cajado
         if (Date.now() < this.muzzleFlashUntil) {
-            const tipLen = this.height * 1.1;
-            const mx = pivotX + Math.cos(angle) * tipLen;
-            const my = pivotY + Math.sin(angle) * tipLen;
             const fade = (this.muzzleFlashUntil - Date.now()) / 70;
-            const msz = (16 + Math.random() * 8) * (0.5 + fade * 0.5);
+            const msz = (18 + Math.random() * 8) * (0.5 + fade * 0.5);
             ctx.save();
-            ctx.globalAlpha = 0.9 * fade;
+            ctx.globalAlpha = 0.92 * fade * eqAlpha;
             ctx.translate(mx, my);
             ctx.rotate(angle);
             ctx.drawImage(MuzzleSprite.get(), -msz / 2, -msz / 2, msz, msz);
@@ -8552,7 +8657,9 @@ class Player {
     }
 
     getStaffTip() {
-        const bobY = Math.sin(this.walkTimer) * 3;
+        const walkBob = Math.sin(this.walkTimer) * 3 * (this.walkBlend || 0);
+        const idleBob = Math.sin((this.idleTime || 0) * 2.1) * 1.4 * (1 - (this.walkBlend || 0));
+        const bobY = walkBob + idleBob;
         const pivotX = this.x + this.width / 2;
         const pivotY = this.y + bobY + this.height * 0.9;
         const angle = Math.atan2(game.input.mouse.y - pivotY, game.input.mouse.x - pivotX);
@@ -8636,7 +8743,10 @@ class Player {
 
         if (game.state === 'TELEPORTING') return;
 
-        this.squashY += (1 - this.squashY) * 0.06 * window.timeScale;
+        this.squashY += (1 - this.squashY) * 0.08 * window.timeScale;
+        this.idleTime = (this.idleTime || 0) + 0.016 * window.timeScale;
+        this.staffRecoil *= Math.pow(0.84, window.timeScale);
+        if (this.staffRecoil < 0.05) this.staffRecoil = 0;
 
         let speedMult = 1.0;
         if (this.perks.swift > 0) speedMult += (this.perks.swift * 0.1);
@@ -8645,6 +8755,7 @@ class Player {
         if (Date.now() < this.dashActiveUntil) {
             this.vx = this.dashDirection * 5.6;
             this.facing = this.dashDirection;
+            this.walkBlend += (1 - this.walkBlend) * 0.25 * window.timeScale;
             this.dashTickCounter++;
             if (this.dashTickCounter % 4 === 0) {
                 game.createParticle(this.x + this.width / 2 - this.dashDirection * 22, this.y + 8 + Math.random() * this.height * 0.8, 'rgba(255,255,255,0.5)', 3 + Math.random() * 3, 300, 0.5);
@@ -8654,16 +8765,26 @@ class Player {
             let indoEsquerda = game.input.keys['KeyA'] || game.input.keys['ArrowLeft'] || mobMove < -0.25;
             let indoDireita = game.input.keys['KeyD'] || game.input.keys['ArrowRight'] || mobMove > 0.25;
             const accelRate = moveSpeed / 12;
+            const isMoving = indoEsquerda || indoDireita;
             if (indoEsquerda) {
                 this.vx = Math.max(-moveSpeed, this.vx - accelRate * window.timeScale);
                 this.facing = -1;
-                if (this.grounded) this.walkTimer += 0.2 * window.timeScale;
             } else if (indoDireita) {
                 this.vx = Math.min(moveSpeed, this.vx + accelRate * window.timeScale);
                 this.facing = 1;
-                if (this.grounded) this.walkTimer += 0.2 * window.timeScale;
-            } else { this.vx *= Math.pow(CONFIG.friction, window.timeScale); this.walkTimer = 0; }
+            } else {
+                this.vx *= Math.pow(CONFIG.friction, window.timeScale);
+            }
+            const targetWalk = (isMoving && this.grounded) ? 1 : 0;
+            this.walkBlend += (targetWalk - this.walkBlend) * 0.18 * window.timeScale;
+            if (isMoving && this.grounded) this.walkTimer += 0.2 * window.timeScale;
+            else if (this.walkBlend > 0.05) this.walkTimer += 0.1 * this.walkBlend * window.timeScale;
         }
+        const targetAim = Math.atan2(game.input.mouse.y - (this.y + this.height * 0.9), game.input.mouse.x - (this.x + this.width / 2));
+        let aDiff = targetAim - (this.staffAngle != null ? this.staffAngle : targetAim);
+        while (aDiff > Math.PI) aDiff -= Math.PI * 2;
+        while (aDiff < -Math.PI) aDiff += Math.PI * 2;
+        this.staffAngle = (this.staffAngle != null ? this.staffAngle : targetAim) + aDiff * Math.min(1, 0.35 * window.timeScale);
 
         const jumpPressed = game.input.keys['Space'] || game.input.keys['ArrowUp'] || game.input.keys['KeyW'];
         
@@ -8794,6 +8915,7 @@ class Player {
         }
 
         this.muzzleFlashUntil = Date.now() + 70; this.muzzleFlashAngle = angle; // [JUICE]
+        this.staffRecoil = 7;
         let dmg = this.stats.damage;
         let critou = false;
         if (this.hp < this.maxHp / 2) dmg *= 1.5;
@@ -8818,9 +8940,15 @@ class Player {
             if (Math.random() < mChance) {
                 let offset = (Math.random() - 0.5) * 0.5;
                 let extraDmg = this.stats.damage * 0.6;
+                if (this.hp < this.maxHp / 2) extraDmg *= 1.5;
                 if (typeof game !== 'undefined' && game.streakDamageMult) extraDmg *= game.streakDamageMult();
-                if (Math.random() < this.stats.critChance) extraDmg *= this.stats.critDmg;
-                let extraStats = { ...bulletStats, isCritShot: false };
+                let extraCrit = false;
+                if (Math.random() < this.stats.critChance) {
+                    extraDmg *= this.stats.critDmg;
+                    extraCrit = true;
+                    if (!this.critDealt) { this.critDealt = true; game.unlockAchievement('crit_first'); }
+                }
+                let extraStats = { ...bulletStats, isCritShot: extraCrit };
                 game.bullets.push(ObjectPool.getBullet(centerX, centerY, angle + offset, extraDmg, true, extraStats));
             }
         }
@@ -8856,7 +8984,10 @@ class Player {
 
         let finalDamage;
         if (kamikazeHit) {
-            finalDamage = amount * (game.pactDmgTaken || 1); // [v15] maldição dos pactos: kamikaze também dói mais
+            const kamDef = 1 - Math.max(0, Math.min(0.75, this.stats.defense)) * 0.5;
+            finalDamage = amount * kamDef * (game.pactDmgTaken || 1);
+            const burstCap = this.maxHp * (cause === 'meteor' ? 0.52 : 0.42);
+            if (finalDamage > burstCap) finalDamage = burstCap;
         } else {
             finalDamage = amount * (1 - this.stats.defense) * (game.pactDmgTaken || 1); // [v15] idem
             const maxPctDamage = isBossAttack ? 0.20 : 0.15;
@@ -8907,43 +9038,48 @@ class Player {
 
     draw(ctx) {
         if (Date.now() < this.invulnUntil && Math.floor(Date.now() / 100) % 2 === 0 && Date.now() >= this.dashActiveUntil) return;
-        if (this.manaShieldReady) {
+        const eqAlpha = (game.state === 'FINALE' && game.finale && game.finale.equipAlpha != null) ? game.finale.equipAlpha : 1;
+        if (this.manaShieldReady && eqAlpha > 0.01) {
             // [v4] escudo com VIDA: hexagono girando + contra-anel (profundidade 3D)
             const cxS = this.x + this.width / 2, cyS = this.y + this.height / 2;
             const d = 102 + Math.sin(Date.now() / 300) * 5;
             ctx.save();
             ctx.translate(cxS, cyS);
             ctx.rotate(Date.now() / 2400);
-            ctx.globalAlpha = 0.78;
+            ctx.globalAlpha = 0.78 * eqAlpha;
             ctx.drawImage(ShieldSprite.get(), -d / 2, -d / 2, d, d);
             ctx.restore();
             ctx.save();
             ctx.translate(cxS, cyS);
             ctx.rotate(-Date.now() / 3100);
-            ctx.globalAlpha = 0.26;
+            ctx.globalAlpha = 0.26 * eqAlpha;
             const d2 = d * 1.24;
             ctx.drawImage(ShieldSprite.get(), -d2 / 2, -d2 / 2, d2, d2);
             ctx.restore();
         }
 
         const imgKey = `mage${this.charIndex}`; const img = ASSETS.images[imgKey];
-        let bobY = Math.sin(this.walkTimer) * 3;
+        const walkBob = Math.sin(this.walkTimer) * 3 * (this.walkBlend || 0);
+        const idleBob = Math.sin((this.idleTime || 0) * 2.1) * 1.4 * (1 - (this.walkBlend || 0));
+        let bobY = walkBob + idleBob;
 
         if (Date.now() < this.dashActiveUntil && img && img.complete && img.naturalHeight !== 0) {
             const propG = img.naturalWidth / img.naturalHeight;
             const hG = this.height; const wG = hG * propG;
             ctx.save();
-            ctx.globalAlpha = 0.30;
-            ctx.drawImage(img, this.x + (this.width - wG) / 2 - this.dashDirection * 22, this.y + bobY, wG, hG);
-            ctx.globalAlpha = 0.14;
-            ctx.drawImage(img, this.x + (this.width - wG) / 2 - this.dashDirection * 42, this.y + bobY, wG, hG);
+            ctx.globalAlpha = 0.36;
+            ctx.drawImage(img, this.x + (this.width - wG) / 2 - this.dashDirection * 18, this.y + bobY, wG, hG);
+            ctx.globalAlpha = 0.18;
+            ctx.drawImage(img, this.x + (this.width - wG) / 2 - this.dashDirection * 36, this.y + bobY, wG, hG);
+            ctx.globalAlpha = 0.08;
+            ctx.drawImage(img, this.x + (this.width - wG) / 2 - this.dashDirection * 54, this.y + bobY, wG, hG);
             ctx.restore();
         }
 
         const sq = this.squashY;
         ctx.save();
         ctx.translate(this.x + this.width / 2, this.y + bobY + this.height);
-        ctx.rotate(Math.max(-0.06, Math.min(0.06, this.vx * 0.018))); // [v3] inclinacao ao andar
+        ctx.rotate(Math.max(-0.07, Math.min(0.07, this.vx * 0.02))); // inclinacao suave ao andar
         ctx.scale(1 / sq, sq);
         if (img && img.complete && img.naturalHeight !== 0) {
             const proporcao = img.naturalWidth / img.naturalHeight;
@@ -9741,13 +9877,41 @@ class Enemy {
             }
             ctx.restore();
 
-            if (this.kamikaze && this.kamikazeState === 'aviso' && Math.floor(Date.now() / 130) % 2 === 0) {
-                ctx.font = '26px "Press Start 2P"';
-                ctx.textAlign = 'center';
-                ctx.strokeStyle = 'black'; ctx.lineWidth = 4;
-                ctx.strokeText('!', this.x + this.width/2, this.y - 22);
-                ctx.fillStyle = '#ff2222';
-                ctx.fillText('!', this.x + this.width/2, this.y - 22);
+            if (this.kamikaze && this.kamikazeState === 'aviso') {
+                const kAge = Math.max(0, Math.min(1, (Date.now() - (this.kamikazeAvisoAt || Date.now())) / 2000));
+                const ecx = this.x + this.width / 2, ecy = this.y + this.height / 2;
+                const pcx = game.player.x + game.player.width / 2, pcy = game.player.y + game.player.height / 2;
+                ctx.save();
+                ctx.setLineDash([8, 8]);
+                ctx.lineDashOffset = -(Date.now() / 16) % 16;
+                ctx.strokeStyle = 'rgba(255,56,56,' + (0.28 + kAge * 0.45).toFixed(2) + ')';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath(); ctx.moveTo(ecx, ecy); ctx.lineTo(pcx, pcy); ctx.stroke();
+                ctx.setLineDash([]);
+                const ringR = Math.max(16, (1 - kAge * 0.55) * this.width * 1.45);
+                ctx.strokeStyle = 'rgba(255,68,68,' + (0.45 + Math.sin(Date.now() / 70) * 0.30).toFixed(2) + ')';
+                ctx.lineWidth = 2.4;
+                ctx.beginPath(); ctx.arc(ecx, ecy, ringR, 0, Math.PI * 2); ctx.stroke();
+                ctx.restore();
+                if (Math.floor(Date.now() / 130) % 2 === 0) {
+                    ctx.font = '26px "Press Start 2P"';
+                    ctx.textAlign = 'center';
+                    ctx.strokeStyle = 'black'; ctx.lineWidth = 4;
+                    ctx.strokeText('!', ecx, this.y - 22);
+                    ctx.fillStyle = '#ff2222';
+                    ctx.fillText('!', ecx, this.y - 22);
+                }
+            } else if (this.isChargingShot && !this.kamikaze) {
+                const cPulse = 0.45 + Math.sin(Date.now() / 55) * 0.35;
+                const ecx = this.x + this.width / 2, ecy = this.y + this.height / 2;
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.strokeStyle = this.isGolden ? 'rgba(255,220,75,' + cPulse.toFixed(2) + ')' : 'rgba(255,110,110,' + cPulse.toFixed(2) + ')';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.arc(ecx, ecy, this.width * 0.62, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
             }
 
             if (this.isGolden) {
@@ -9916,14 +10080,15 @@ class Boss extends Enemy {
 
         let canShield = (this.isBigBoss && game.wave >= 20) || (!this.isBigBoss && game.wave >= 15);
         if (canShield) {
-            let shieldDuration = this.isBigBoss ? 10000 : 5000;
+            let shieldDuration = this.isBigBoss ? 6000 : 4000;
             if (this.shieldActive) {
+                this.lastSummonTime += 4.17 * window.timeScale;
                 if (Date.now() - this.lastShieldTime > shieldDuration) {
                     this.shieldActive = false;
                     this.lastShieldTime = Date.now(); 
                 }
             } else {
-                if (Date.now() - this.lastShieldTime > 30000) { 
+                if (Date.now() - this.lastShieldTime > 34000) { 
                     this.shieldActive = true;
                     this.lastShieldTime = Date.now();
                 }
@@ -9940,7 +10105,7 @@ class Boss extends Enemy {
             audioManager.playSfx('boss_rage');
         }
 
-        if (game.state !== 'BOSS_DEATH_CINEMATIC' && Date.now() - this.lastSummonTime > 7000 / timeWarpFactor) { 
+        if (game.state !== 'BOSS_DEATH_CINEMATIC' && !this.shieldActive && Date.now() - this.lastSummonTime > 7500 / timeWarpFactor) { 
             this.summonMinions(); 
             this.lastSummonTime = Date.now(); 
         }
@@ -10896,8 +11061,13 @@ class Projectile {
                             }
                         });
                         if (nextTarget) {
-                            this.hasChained = true; this.x = e.x + e.width/2; this.y = e.y + e.height/2;
-                            let ang = Math.atan2((nextTarget.y + nextTarget.height/2) - this.y, (nextTarget.x + nextTarget.width/2) - this.x);
+                            const prevX = e.x + e.width / 2, prevY = e.y + e.height / 2;
+                            const nxtX = nextTarget.x + nextTarget.width / 2, nxtY = nextTarget.y + nextTarget.height / 2;
+                            if (typeof ChainLightningArc !== 'undefined' && game.lightningEffects.length < 36) {
+                                game.lightningEffects.push(new ChainLightningArc(prevX, prevY, nxtX, nxtY));
+                            }
+                            this.hasChained = true; this.x = prevX; this.y = prevY;
+                            let ang = Math.atan2(nxtY - this.y, nxtX - this.x);
                             this.vx = Math.cos(ang) * this.speed; this.vy = Math.sin(ang) * this.speed; 
                             if (this.chainTier === 3) this.damage *= 0.5;
                             break; 
@@ -11041,6 +11211,27 @@ class Projectile {
             let sprite = BulletSprites.get(this.color, this.isPlayer);
             let d = this.radius * 4.2 * pulse;
             ctx.drawImage(sprite, this.x - d / 2, this.y - d / 2, d, d);
+        }
+
+        // efeitos de poder nos tiros do mago (Gelo / Crítico)
+        if (this.isPlayer && this.isCold) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = 'rgba(130,225,255,0.68)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius * 2.2 * pulse, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+        if (this.isPlayer && this.isCrit) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = 'rgba(255,230,120,0.62)';
+            const rGl = this.radius * 2.1;
+            ctx.fillRect(this.x - rGl, this.y - 0.8, rGl * 2, 1.6);
+            ctx.fillRect(this.x - 0.8, this.y - rGl, 1.6, rGl * 2);
+            ctx.restore();
         }
     }
 }
@@ -11193,6 +11384,43 @@ class LightningBeam {
             ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
             ctx.fill();
         }
+        ctx.restore();
+    }
+}
+
+class ChainLightningArc {
+    constructor(x0, y0, x1, y1) {
+        this.spawnTime = Date.now();
+        this.duration = 210;
+        this.dead = false;
+        this.pts = [];
+        const segs = 7;
+        const dx = x1 - x0, dy = y1 - y0;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len, ny = dx / len;
+        for (let i = 0; i <= segs; i++) {
+            const t = i / segs;
+            const jit = (i === 0 || i === segs) ? 0 : (Math.random() - 0.5) * 26;
+            this.pts.push({ x: x0 + dx * t + nx * jit, y: y0 + dy * t + ny * jit });
+        }
+    }
+    update() { if (Date.now() - this.spawnTime > this.duration) this.dead = true; }
+    draw(ctx) {
+        const k = Math.max(0, 1 - (Date.now() - this.spawnTime) / this.duration);
+        if (k <= 0) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.globalAlpha = k * 0.45;
+        ctx.strokeStyle = '#58c8ff';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        for (let i = 0; i < this.pts.length; i++) { if (i === 0) ctx.moveTo(this.pts[i].x, this.pts[i].y); else ctx.lineTo(this.pts[i].x, this.pts[i].y); }
+        ctx.stroke();
+        ctx.globalAlpha = k;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
         ctx.restore();
     }
 }
@@ -12265,15 +12493,16 @@ function buyMetaUpgrade(id) {
 
 // [v10] TEXTO SANGRENTO: letras vermelhas que escorrem e PINGAM sangue
 class BloodyText {
-    constructor(text, size, x, y) {
+    constructor(text, size, x, y, clockMs = null) {
         this.text = text; this.size = size; this.x = x; this.y = y;
-        this.born = Date.now();
+        this.born = clockMs != null ? clockMs : Date.now();
         this.drips = [];
         this.drops = [];
         this.tw = 10;
     }
-    draw(g, alpha, jitter) {
-        const age = Date.now() - this.born;
+    draw(g, alpha, jitter, clockMs = null) {
+        const nowClock = clockMs != null ? clockMs : Date.now();
+        const age = Math.max(0, nowClock - this.born);
         g.save();
         g.globalAlpha = alpha;
         const jx = jitter ? (Math.random() - 0.5) * jitter : 0;
@@ -12324,13 +12553,13 @@ class BloodyText {
             g.fill();
             // esticou tudo? PINGA uma gota que cai de verdade
             if (len >= d.maxLen && Math.random() < 0.045 && this.drops.length < 12) {
-                this.drops.push({ x: dx, y0: y0 + len, born: Date.now(), r: d.w * 0.42 });
+                this.drops.push({ x: dx, y0: y0 + len, born: nowClock, r: d.w * 0.42 });
             }
         }
         // === GOTAS caindo (aceleração de gravidade) ===
         for (let i = this.drops.length - 1; i >= 0; i--) {
             const dp = this.drops[i];
-            const t = (Date.now() - dp.born) / 1000;
+            const t = Math.max(0, (nowClock - dp.born) / 1000);
             const dy = dp.y0 + 70 * t + 340 * t * t;
             if (dy > this.y + this.size * 7 + 300) { this.drops.splice(i, 1); continue; }
             g.globalAlpha = alpha * Math.max(0, 1 - t / 1.7);
@@ -12456,7 +12685,7 @@ Game.prototype.startFinale = function () {
         cityDur: CITY_DUR, platDur: PLAT_DUR,
         // o buraco do fundo: cresce SEM PARAR durante o finale (como se
         // aproximando) e o horizonte de eventos SOME na singularidade
-        bhGrow: 0, bhDiskAlpha: 1, voidAlpha: 0, cityK: 0,
+        bhGrow: 0, bhDiskAlpha: 1, equipAlpha: 1, voidAlpha: 0, cityK: 0,
         // FALAS: as 6 do desespero ENQUANTO o mundo é engolido — começam no
         // início da destruição e o ESPAÇAMENTO CRESCE (tem assunto até o
         // fim da animação). Digitação LENTA (55ms/letra) e o balão some
@@ -12478,6 +12707,7 @@ Game.prototype.startFinale = function () {
         swallow: null, blackAlpha: 0, flashUntil: 0, laughOn: false,
         ended: false
     };
+    this.finaleEquipAlpha = 1;
     for (const s of f.speech) {
         s.spd = s.spd || 55;
         s.hold = s.hold || 750;
@@ -12502,7 +12732,7 @@ Game.prototype.startFinale = function () {
     f.rightFront = 1472;  // ...e da direita
     f.lastPieceDone = false;
     // texto sangrento do título e da frase final (em 2 linhas equilibradas)
-    f.bloodTitle = new BloodyText(T.wave10k, Math.min(58, Math.floor(this.width / 22)), this.width / 2, this.height * 0.30);
+    f.bloodTitle = new BloodyText(T.wave10k, Math.min(58, Math.floor(this.width / 22)), this.width / 2, this.height * 0.30, 0);
     const splitMid = (txt) => {
         const words = txt.split(' ');
         let best = 1, bestD = 1e9;
@@ -12516,8 +12746,8 @@ Game.prototype.startFinale = function () {
     };
     const eLines = splitMid(T.fEnding);
     const eSize = Math.min(24, Math.floor(this.width / 56));
-    f.endingL1 = new BloodyText(eLines[0], eSize, this.width / 2, this.height * 0.42);
-    f.endingL2 = new BloodyText(eLines[1], eSize, this.width / 2, this.height * 0.42 + eSize * 2.3);
+    f.endingL1 = new BloodyText(eLines[0], eSize, this.width / 2, this.height * 0.42, 0);
+    f.endingL2 = new BloodyText(eLines[1], eSize, this.width / 2, this.height * 0.42 + eSize * 2.3, 0);
     this.finale = f;
     // [v12] FOTO DO MUNDO: cópia pristina do cenário da plataforma. Os pedaços
     // que voam pro buraco são OS PRÓPRIOS PIXELS dela (tijolos, runas, cristais,
@@ -12593,6 +12823,9 @@ Game.prototype.finaleTick = function () {
         const k = (e - f.platEnd) / (f.singEnd - f.platEnd);
         f.bhGrow = 2.50 + 1.30 * Math.min(1, k / 0.55);   // [v13] singularidade COLOSSAL (3.8x)
         f.bhDiskAlpha = Math.max(0, 1 - k / 0.42); // o disco de luz morre
+        // equipamento (cajado/orbe/escudo) dissolve junto com o mundo antes da sucção
+        f.equipAlpha = Math.max(0, 1 - k * 1.35);
+        this.finaleEquipAlpha = f.equipAlpha;
         this.shake = 9.2 + Math.random() * 2.4;
         setRumble(0.95);
         this._finaleProcessCells(this.width / 2, this.height / 2, now); // [v13] as últimas células da plataforma terminam de cair aqui
@@ -12612,14 +12845,16 @@ Game.prototype.finaleTick = function () {
                 r: Math.hypot(px - cx, py - cy),
                 r0: Math.hypot(px - cx, py - cy),
                 ang: Math.atan2(py - cy, px - cx),
-                spin: 0, scale: 1, t0: now,
-                hist: [], lastGhost: 0,   // [v12] fantasmas (a alma ficando pra trás)
+                spin: 0, scale: 1, t0: e,
+                hist: [], lastGhost: e - 50,   // [v12] fantasmas (a alma ficando pra trás)
                 stretch: 1, flail: 0
             };
             this.finaleHide = true; // o mago agora é desenhado na mão (espiral)
         }
         f.bhGrow = 3.80 + 0.9 * k;   // [v13] continua "se aproximando": 4.7x — o céu É o buraco
         f.bhDiskAlpha = 0;
+        f.equipAlpha = 0;
+        this.finaleEquipAlpha = 0;
         const kE = k * k * (3 - 2 * k);
         const s = f.swallow;
         s.r = s.r * (1 - 0.0037 * (1 + k * 2.2) * dtMs / 4);  // o raio fecha
@@ -12631,10 +12866,10 @@ Game.prototype.finaleTick = function () {
         // NORMAL — corpo inteiro, no máx. um esticão sutil de 14% na tração
         s.stretch = 1 + Math.pow(Math.max(0, 1 - s.r / Math.max(40, s.r0)), 2.2) * 0.14;
         // o DEBATE: ele se debate no começo e desiste perto do fim
-        s.flail = Math.sin(now * 0.021) * 0.38 * Math.max(0, 1 - k * 0.8);
+        s.flail = Math.sin(e * 0.021) * 0.38 * Math.max(0, 1 - k * 0.8);
         // [v12] FANTASMAS: cópias atrasadas da alma sendo puxada (afterimage)
-        if (now - s.lastGhost > 46) {
-            s.lastGhost = now;
+        if (e - s.lastGhost > 46) {
+            s.lastGhost = e;
             s.hist.push({
                 x: s.cx + Math.cos(s.ang) * s.r,
                 y: s.cy + Math.sin(s.ang) * s.r,
@@ -12660,7 +12895,7 @@ Game.prototype.finaleTick = function () {
         this._finaleSpawnStreak(now);
         if (k >= 0.985 && !f.swallowFlash) {
             f.swallowFlash = true;
-            f.flashUntil = now + 420;
+            f.flashUntil = e + 420;
         }
     } else if (ph === 5) {
         // a tela inteira fica PRETA
@@ -12680,14 +12915,12 @@ Game.prototype.finaleTick = function () {
         setRumble(0);
         audioManager.stopLaughs();
         audioManager.stopFinaleRumble();
-        // o fim do fim: conquista suprema + reset pro menu
+        // o fim do fim: conquista suprema + retorno fluido pro menu principal
         const endK = e - f.endEnd;
         if (endK > 900 && !f.finalized) {
             f.finalized = true;
             f.ended = true;
-            this.unlockAchievement('greed_monstrous');
-            try { localStorage.setItem('pendingAchToast', 'greed_monstrous'); } catch (err) { }
-            setTimeout(() => location.reload(), 450);
+            setTimeout(() => this.resetToMenuAfterFinale(), 350);
         }
     }
 
@@ -12737,7 +12970,7 @@ Game.prototype.finaleTick = function () {
             // [v13] FLASH DE ALIMENTAÇÃO: a matéria encostou no horizonte —
             // o buraco "morde" com um clarãozinho onde ela entrou
             if (dd < killR && f.feeds.length < 26) {
-                f.feeds.push({ x: d.x, y: d.y, t0: now, big: d.kind === 'snap' && d.sw > 30 });
+                f.feeds.push({ x: d.x, y: d.y, t0: e, big: d.kind === 'snap' && d.sw > 30 });
             }
             f.debris.splice(i, 1);
         }
@@ -12755,11 +12988,11 @@ Game.prototype.finaleTick = function () {
     }
     // [v13] clarões de alimentação morrem sozinhos (380ms)
     for (let i = f.feeds.length - 1; i >= 0; i--) {
-        if (now - f.feeds[i].t0 > 380) f.feeds.splice(i, 1);
+        if (e - f.feeds[i].t0 > 380) f.feeds.splice(i, 1);
     }
     // [v13] mordidas recentes (a ferida aberta brilha e esfria)
     for (let i = f.recentBites.length - 1; i >= 0; i--) {
-        if (now - f.recentBites[i].t0 > 620) f.recentBites.splice(i, 1);
+        if (e - f.recentBites[i].t0 > 620) f.recentBites.splice(i, 1);
     }
     for (let i = f.streaks.length - 1; i >= 0; i--) {
         const s = f.streaks[i];
@@ -13342,7 +13575,7 @@ Game.prototype._finaleCellBite = function (c, cx, cy) {
     // poeira do vazio vazando pela ferida (o piso abre pra luz de baixo)
     this._finalePuff(c.x + c.w / 2, c.y + c.h / 2, 0.7 + Math.random() * 0.7, 0.85, c.floor ? 'void' : 'dust');
     // a ferida recente (brilha e esfria — desenhada no drawFinale)
-    if (f.recentBites.length < 24) f.recentBites.push({ x: c.x + c.w / 2, y: c.y, h: c.h, t0: Date.now() });
+    if (f.recentBites.length < 24) f.recentBites.push({ x: c.x + c.w / 2, y: c.y, h: c.h, t0: (this.finale ? this._finaleT() : Date.now()) });
     if (c.side === 'L') f.eatL = Math.max(f.eatL, c.x + c.w);
     else if (c.side === 'R') f.eatR = Math.min(f.eatR, c.x);
 };
@@ -13839,11 +14072,10 @@ Game.prototype.drawFinale = function (g) {
 
     // ===== [v13] CLARÕES DE ALIMENTAÇÃO: matéria cruzando o horizonte =====
     if (f.feeds.length && ph >= 1) {
-        const nowFd = Date.now();
         g.save();
         g.globalCompositeOperation = 'lighter';
         for (const fd of f.feeds) {
-            const k = 1 - (nowFd - fd.t0) / 380;
+            const k = 1 - (e - fd.t0) / 380;
             if (k <= 0) continue;
             g.globalAlpha = k * 0.85;
             const rr = 3 + (1 - k) * (fd.big ? 30 : 16);
@@ -13860,11 +14092,10 @@ Game.prototype.drawFinale = function (g) {
 
     // ===== [v13] A FERIDA ABERTA: mordidas recentes brilham e esfriam =====
     if (f.recentBites.length && ph >= 2 && ph <= 4) {
-        const nowWb = Date.now();
         g.save();
         g.globalCompositeOperation = 'lighter';
         for (const wb of f.recentBites) {
-            const k = 1 - (nowWb - wb.t0) / 620;
+            const k = 1 - (e - wb.t0) / 620;
             if (k <= 0) continue;
             g.globalAlpha = k * 0.22;
             const wg = g.createRadialGradient(wb.x, wb.y + wb.h / 2, 1, wb.x, wb.y + wb.h / 2, 26 + wb.h);
@@ -13883,7 +14114,7 @@ Game.prototype.drawFinale = function (g) {
         const dA = (f.bhDiskAlpha != null) ? f.bhDiskAlpha : 1;
         if (dA < 0.5) {
             const bhR2 = 102 * (2 + (f.bhGrow || 0));
-            const rim = (1 - dA) * (0.30 + Math.sin(Date.now() * 0.006) * 0.10);
+            const rim = (1 - dA) * (0.30 + Math.sin(e * 0.006) * 0.10);
             if (rim > 0.01) {
                 g.save();
                 g.globalCompositeOperation = 'lighter';
@@ -13911,7 +14142,7 @@ Game.prototype.drawFinale = function (g) {
         const pcx = p.x + p.width / 2, pcy = p.y + p.height / 2;
         const fade = ph >= 3 ? 1 : Math.max(0, (e - f.cityEnd) / (f.platDur * 0.5));
         if (fade > 0.01) {
-            const pulse = 0.8 + Math.sin(Date.now() / 300) * 0.2;
+            const pulse = 0.8 + Math.sin(e / 300) * 0.2;
             g.save();
             g.globalCompositeOperation = 'lighter';
             g.globalAlpha = 0.22 * fade * pulse;
@@ -13927,7 +14158,7 @@ Game.prototype.drawFinale = function (g) {
 
     // ===== WAVE 10.000 sangrenta =====
     if (ph === 0) {
-        f.bloodTitle.draw(g, 1, 2.2);
+        f.bloodTitle.draw(g, 1, 2.2, e);
     }
 
     // ===== balão de fala (typewriter; some logo após terminar de digitar) =====
@@ -13939,7 +14170,7 @@ Game.prototype.drawFinale = function (g) {
                 if (lt > s.typeMs + s.hold) fadeK = Math.max(0, 1 - (lt - s.typeMs - s.hold) / 400);
                 if (fadeK > 0.02) {
                     const typed = Math.floor(Math.min(s.text.length, lt / s.spd));
-                    this._drawFinaleBubble(g, s.text, typed, fadeK);
+                    this._drawFinaleBubble(g, s.text, typed, fadeK, e);
                 }
                 break;
             }
@@ -14008,8 +14239,8 @@ Game.prototype.drawFinale = function (g) {
     }
 
     // clarão final do engolido
-    if (Date.now() < f.flashUntil) {
-        const k = (f.flashUntil - Date.now()) / 420;
+    if (e < f.flashUntil) {
+        const k = Math.max(0, (f.flashUntil - e) / 420);
         g.save();
         g.globalCompositeOperation = 'lighter';
         g.fillStyle = 'rgba(210,170,255,' + (0.55 * k).toFixed(3) + ')';
@@ -14025,19 +14256,21 @@ Game.prototype.drawFinale = function (g) {
     if (ph === 6 || ph === 7) {
         // zoom lento no texto (deriva de escala 1 -> 1.05)
         const k = Math.max(0, Math.min(1, (e - f.blackEnd) / (f.endEnd - f.blackEnd)));
+        const endElapsed = Math.max(0, e - f.blackEnd);
         g.save();
         g.translate(this.width / 2, this.height / 2);
         g.scale(1 + k * 0.05, 1 + k * 0.05);
         g.translate(-this.width / 2, -this.height / 2);
-        f.endingL1.draw(g, 1, 0);
-        f.endingL2.draw(g, 1, 0);
+        f.endingL1.draw(g, 1, 0, endElapsed);
+        f.endingL2.draw(g, 1, 0, endElapsed);
         g.restore();
     }
 };
 
 // [v11] balão de fala do mago (letras datilografadas, cauda apontando pro herói)
-Game.prototype._drawFinaleBubble = function (g, text, typed, alpha) {
+Game.prototype._drawFinaleBubble = function (g, text, typed, alpha, clockMs) {
     const p = this.player;
+    const nowC = clockMs != null ? clockMs : Date.now();
     g.save();
     g.globalAlpha = alpha;
     const fs = 13;
@@ -14085,12 +14318,85 @@ Game.prototype._drawFinaleBubble = function (g, text, typed, alpha) {
     const shown = text.substring(0, typed);
     g.fillStyle = '#f4f4ff';
     g.fillText(shown, bx, by + 1);
-    if (typed < text.length && Math.floor(Date.now() / 160) % 2 === 0) {
+    if (typed < text.length && Math.floor(nowC / 160) % 2 === 0) {
         const cw = g.measureText(shown).width;
         g.fillStyle = '#9fd0ff';
         g.fillRect(bx - Math.min(tw, bw - 46) / 2 + cw + 4, by - 7, 8, 14);
     }
     g.restore();
+};
+
+// [FIX] Retorno limpo ao Menu Principal após concluir a Wave 10.000 (sem reload brusco)
+Game.prototype.resetToMenuAfterFinale = function () {
+    clearTimeout(this._meteorWarnTO);
+    clearTimeout(this._goldenWarnTO);
+    clearTimeout(this._tpTO1); clearTimeout(this._tpTO2); clearTimeout(this._tpTO3);
+    clearTimeout(this._cineWaveTO1); clearTimeout(this._cineWaveTO2);
+    clearTimeout(this._menuPickTO); clearInterval(this.menuTimer); clearTimeout(this.menuUnlockTimeout);
+    audioManager.stopLaughs();
+    audioManager.stopFinaleRumble();
+    DynamicMusic.stop();
+    audioManager.setMusicSpeed(1);
+
+    this.state = 'MENU';
+    this.paused = false;
+    this._freezeAt = 0;
+    this.wave = 1;
+    this.finale = null;
+    this.finaleDone = false;
+    this.finaleHide = false;
+    this.finaleEquipAlpha = 1;
+    this.shake = 0;
+    this.player = null;
+    this.enemies.forEach(en => {
+        if (en.type !== 'boss' && en.type !== 'miniboss') ObjectPool.releaseEnemy(en);
+    });
+    this.enemies = [];
+    this.enemiesToSpawn = 0;
+    this.clearAllBullets();
+    this.particles = [];
+    this.shockwaves = [];
+    this.lightningEffects = [];
+    this.floatingTexts = [];
+    this.meteors = [];
+    if (this.meteorRocks) this.meteorRocks.length = 0;
+    if (this.meteorImpacts) this.meteorImpacts.length = 0;
+    if (this.groundJunk) this.groundJunk.length = 0;
+    if (this.kamiCraters) this.kamiCraters.length = 0;
+    if (this.meteorCraters) this.meteorCraters.length = 0;
+    this.flushSoulOrbs();
+
+    this.buildTerrainCanvas();
+    this.buildBackdrop();
+    if (this.initWeather) this.initWeather();
+
+    document.body.classList.remove('finale', 'quitting');
+    document.body.classList.add('in-menu');
+
+    const hideIds = [
+        'hud-top-left', 'pause-btn-ingame', 'perk-list-btn', 'stats-btn',
+        'laser-ui', 'dash-ui', 'teleport-ui', 'mana-shield-indicator', 'phoenix-indicator'
+    ];
+    hideIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+    });
+    ['mobile-controls', 'boss-hud', 'wave-warning', 'game-over-menu', 'pause-menu', 'upgrade-menu', 'boss-confirm-menu'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+    });
+
+    const fadeOv = document.getElementById('fade-overlay');
+    if (fadeOv) fadeOv.style.opacity = '0';
+
+    const mm = document.getElementById('main-menu');
+    if (mm) {
+        mm.classList.remove('launching', 'hidden');
+    }
+
+    this.updateSoulsUI();
+    audioManager.play('main');
+    this.unlockAchievement('greed_monstrous');
 };
 
 window.onload = initGame;
