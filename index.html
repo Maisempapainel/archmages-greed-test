@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Archmage's Greed</title>
+    <meta name="description" content="Roguelike arcade arena survival in a crumbling arcane citadel beneath a supermassive black hole." />
+    <meta property="og:title" content="Archmage's Greed" />
+    <meta property="og:description" content="Roguelike arcade arena survival in a crumbling arcane citadel beneath a supermassive black hole." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
 
@@ -1609,6 +1614,41 @@ const audioManager = {
             snd.play().catch(e => {});
         }
     },
+    _noiseBuf: null,
+    _getNoiseBuffer() {
+        this.init();
+        const ctx = this.context;
+        if (this._noiseBuf && this._noiseBuf.sampleRate === ctx.sampleRate) return this._noiseBuf;
+        const len = Math.floor(ctx.sampleRate * 1.0);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        this._noiseBuf = buf;
+        return buf;
+    },
+    _playNoise(opts = {}) {
+        const ctx = this.context;
+        const vol = this.globalVolume;
+        if (!ctx || vol <= 0) return;
+        const now = ctx.currentTime + (opts.delay || 0);
+        const dur = opts.dur || 0.12;
+        const src = ctx.createBufferSource();
+        src.buffer = this._getNoiseBuffer();
+        src.loop = true;
+        const flt = ctx.createBiquadFilter();
+        flt.type = opts.type || 'bandpass';
+        flt.frequency.setValueAtTime(opts.freq || 1200, now);
+        if (opts.endFreq) flt.frequency.exponentialRampToValueAtTime(Math.max(40, opts.endFreq), now + dur);
+        flt.Q.value = opts.q || 1.4;
+        const g = ctx.createGain();
+        const pk = Math.max(0.0001, (opts.gain || 0.08) * vol);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(pk, now + Math.min(0.014, dur * 0.2));
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        src.connect(flt); flt.connect(g); g.connect(ctx.destination);
+        src.start(now, Math.random() * 0.4);
+        src.stop(now + dur + 0.02);
+    },
     playSfx(type) {
         if (this.isMuted || !this.sfxOn) return; // [v7] efeitos desligáveis
         this.init();
@@ -1616,35 +1656,86 @@ const audioManager = {
         osc.connect(gain); gain.connect(ctx.destination);
         const now = ctx.currentTime; const vol = this.globalVolume; 
         const pitch = 0.88 + Math.random() * 0.24;
+        const tone = (wave, f0, f1, dur, gPeak, delay = 0) => {
+            const o = ctx.createOscillator(), g = ctx.createGain(), t0 = now + delay;
+            o.type = wave;
+            o.frequency.setValueAtTime(Math.max(20, f0), t0);
+            if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+            g.gain.setValueAtTime(Math.max(0.0001, gPeak * vol), t0);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+            o.connect(g); g.connect(ctx.destination);
+            o.start(t0); o.stop(t0 + dur + 0.015);
+        };
         
         if (type === 'shoot') {
-            osc.type = 'square'; osc.frequency.setValueAtTime((300 + Math.random() * 100) * pitch, now); osc.frequency.exponentialRampToValueAtTime(100 * pitch, now + 0.1);
-            gain.gain.setValueAtTime(0.03 * vol, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1); osc.start(now); osc.stop(now + 0.1);
+            const staff = (typeof game !== 'undefined' && game && game.player) ? game.player.staffIndex : (window.selectedStaff || 1);
+            if (staff === 2) {
+                // Cajado Solar: pulso ígneo quente + sopro de chama
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(520 * pitch, now);
+                osc.frequency.exponentialRampToValueAtTime(140 * pitch, now + 0.13);
+                gain.gain.setValueAtTime(0.055 * vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+                osc.start(now); osc.stop(now + 0.14);
+                tone('sine', 780 * pitch, 240 * pitch, 0.09, 0.032);
+                this._playNoise({ dur: 0.10, type: 'bandpass', freq: 1850 * pitch, endFreq: 520, q: 1.8, gain: 0.042 });
+            } else if (staff === 3) {
+                // Condutor Arcano: ping harmônico cristalino + estalo de plasma etéreo
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(980 * pitch, now);
+                osc.frequency.exponentialRampToValueAtTime(420 * pitch, now + 0.12);
+                gain.gain.setValueAtTime(0.045 * vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+                osc.start(now); osc.stop(now + 0.13);
+                tone('triangle', 1480 * pitch, 660 * pitch, 0.09, 0.028);
+                this._playNoise({ dur: 0.065, type: 'highpass', freq: 3400, endFreq: 1600, q: 2.4, gain: 0.036 });
+            } else {
+                // Cajado Inicial: disparo arcano seco + estalo cristalino
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(640 * pitch, now);
+                osc.frequency.exponentialRampToValueAtTime(185 * pitch, now + 0.10);
+                gain.gain.setValueAtTime(0.045 * vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.10);
+                osc.start(now); osc.stop(now + 0.11);
+                this._playNoise({ dur: 0.06, type: 'bandpass', freq: 2400 * pitch, endFreq: 850, q: 2.0, gain: 0.030 });
+            }
         } else if (type === 'hit') {
-            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150 * pitch, now); gain.gain.setValueAtTime(0.05 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.1); osc.start(now); osc.stop(now + 0.1);
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(210 * pitch, now); osc.frequency.exponentialRampToValueAtTime(65 * pitch, now + 0.09);
+            gain.gain.setValueAtTime(0.06 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09); osc.start(now); osc.stop(now + 0.1);
+            this._playNoise({ dur: 0.055, type: 'bandpass', freq: 1400 * pitch, endFreq: 420, q: 1.5, gain: 0.045 });
         } else if (type === 'shatter') { 
-            osc.type = 'triangle'; osc.frequency.setValueAtTime(800 * pitch, now); osc.frequency.linearRampToValueAtTime(100 * pitch, now + 0.05);
-            gain.gain.setValueAtTime(0.02 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.05); osc.start(now); osc.stop(now + 0.05);
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(920 * pitch, now); osc.frequency.exponentialRampToValueAtTime(140 * pitch, now + 0.07);
+            gain.gain.setValueAtTime(0.03 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07); osc.start(now); osc.stop(now + 0.08);
+            this._playNoise({ dur: 0.065, type: 'highpass', freq: 2800, endFreq: 1200, q: 1.6, gain: 0.032 });
         } else if (type === 'select') {
             osc.type = 'sine'; osc.frequency.setValueAtTime(600 * pitch, now); gain.gain.setValueAtTime(0.05 * vol, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1); osc.start(now); osc.stop(now + 0.1);
         } else if (type === 'thunder') {
-            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(50, now); osc.frequency.linearRampToValueAtTime(20, now + 0.3);
-            gain.gain.setValueAtTime(0.2 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.3); osc.start(now); osc.stop(now + 0.3);
+            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(68, now); osc.frequency.exponentialRampToValueAtTime(22, now + 0.36);
+            gain.gain.setValueAtTime(0.22 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36); osc.start(now); osc.stop(now + 0.38);
+            this._playNoise({ dur: 0.28, type: 'lowpass', freq: 3800, endFreq: 260, q: 0.9, gain: 0.18 });
         } else if (type === 'boss_die') {
-            osc.type = 'square'; osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(10, now + 1.0);
-            gain.gain.setValueAtTime(0.3 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 1.0); osc.start(now); osc.stop(now + 1.0);
+            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(115, now); osc.frequency.exponentialRampToValueAtTime(22, now + 1.0);
+            gain.gain.setValueAtTime(0.30 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.0); osc.start(now); osc.stop(now + 1.02);
+            tone('sine', 72, 18, 0.95, 0.32);
+            this._playNoise({ dur: 0.85, type: 'lowpass', freq: 2400, endFreq: 140, q: 1.0, gain: 0.26 });
         } else if (type === 'phoenix') {
-            osc.type = 'triangle'; osc.frequency.setValueAtTime(200, now); osc.frequency.linearRampToValueAtTime(800, now + 0.5);
-            gain.gain.setValueAtTime(0.2 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.5); osc.start(now); osc.stop(now + 0.5);
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(220, now); osc.frequency.exponentialRampToValueAtTime(880, now + 0.5);
+            gain.gain.setValueAtTime(0.18 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5); osc.start(now); osc.stop(now + 0.52);
+            tone('sine', 440, 1320, 0.48, 0.11, 0.04);
+            this._playNoise({ dur: 0.42, type: 'bandpass', freq: 900, endFreq: 3200, q: 1.5, gain: 0.10 });
         } else if (type === 'laser') {
-            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(80, now + 0.2);
-            gain.gain.setValueAtTime(0.04 * vol, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.2); osc.start(now); osc.stop(now + 0.2);
+            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(135, now); osc.frequency.exponentialRampToValueAtTime(86, now + 0.2);
+            gain.gain.setValueAtTime(0.05 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2); osc.start(now); osc.stop(now + 0.21);
+            this._playNoise({ dur: 0.18, type: 'bandpass', freq: 1900, endFreq: 1100, q: 2.2, gain: 0.04 });
         } else if (type === 'teleport') {
-            osc.type = 'sine'; osc.frequency.setValueAtTime(100, now); osc.frequency.exponentialRampToValueAtTime(800, now + 1.0);
-            gain.gain.setValueAtTime(0.15 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 1.0); osc.start(now); osc.stop(now + 1.0);
+            osc.type = 'sine'; osc.frequency.setValueAtTime(130, now); osc.frequency.exponentialRampToValueAtTime(920, now + 0.85);
+            gain.gain.setValueAtTime(0.14 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.85); osc.start(now); osc.stop(now + 0.88);
+            tone('triangle', 260, 1380, 0.72, 0.07, 0.05);
+            this._playNoise({ dur: 0.55, type: 'bandpass', freq: 650, endFreq: 3600, q: 2.4, gain: 0.08 });
         } else if (type === 'dash') {
-            osc.type = 'sine'; osc.frequency.setValueAtTime(200, now); osc.frequency.exponentialRampToValueAtTime(900, now + 0.18);
-            gain.gain.setValueAtTime(0.12 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.2); osc.start(now); osc.stop(now + 0.2);
+            osc.type = 'sine'; osc.frequency.setValueAtTime(240 * pitch, now); osc.frequency.exponentialRampToValueAtTime(880 * pitch, now + 0.15);
+            gain.gain.setValueAtTime(0.08 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16); osc.start(now); osc.stop(now + 0.17);
+            this._playNoise({ dur: 0.16, type: 'bandpass', freq: 2600, endFreq: 520, q: 1.3, gain: 0.11 });
         } else if (type === 'kami_alert') {
             osc.type = 'square'; osc.frequency.setValueAtTime(1100, now);
             gain.gain.setValueAtTime(0.07 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.1); osc.start(now); osc.stop(now + 0.1);
@@ -1654,8 +1745,10 @@ const audioManager = {
             gain2.gain.setValueAtTime(0.07 * vol, now + 0.16); gain2.gain.linearRampToValueAtTime(0, now + 0.26);
             osc2.start(now + 0.16); osc2.stop(now + 0.28);
         } else if (type === 'kami_boom') {
-            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(120, now); osc.frequency.exponentialRampToValueAtTime(30, now + 0.5);
-            gain.gain.setValueAtTime(0.25 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.5); osc.start(now); osc.stop(now + 0.5);
+            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(140, now); osc.frequency.exponentialRampToValueAtTime(26, now + 0.5);
+            gain.gain.setValueAtTime(0.24 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5); osc.start(now); osc.stop(now + 0.52);
+            tone('sine', 95, 22, 0.45, 0.26);
+            this._playNoise({ dur: 0.44, type: 'lowpass', freq: 2100, endFreq: 180, q: 1.0, gain: 0.22 });
         } else if (type === 'ach') {
             osc.type = 'triangle'; osc.frequency.setValueAtTime(523, now);
             gain.gain.setValueAtTime(0.08 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.15); osc.start(now); osc.stop(now + 0.15);
@@ -1671,13 +1764,14 @@ const audioManager = {
             osc.type = 'sawtooth'; osc.frequency.setValueAtTime(80, now); osc.frequency.linearRampToValueAtTime(40, now + 0.8);
             gain.gain.setValueAtTime(0.18 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.8); osc.start(now); osc.stop(now + 0.8);
         } else if (type === 'meteor_impact') {
-            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(200, now); osc.frequency.exponentialRampToValueAtTime(25, now + 0.6);
-            gain.gain.setValueAtTime(0.22 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.6); osc.start(now); osc.stop(now + 0.6);
+            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(190, now); osc.frequency.exponentialRampToValueAtTime(24, now + 0.58);
+            gain.gain.setValueAtTime(0.22 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.58); osc.start(now); osc.stop(now + 0.6);
+            tone('sine', 100, 22, 0.5, 0.26);
+            this._playNoise({ dur: 0.52, type: 'lowpass', freq: 2400, endFreq: 160, q: 1.0, gain: 0.22 });
         } else if (type === 'golden_alert') {
             osc.type = 'triangle'; osc.frequency.setValueAtTime(440, now); osc.frequency.setValueAtTime(554, now + 0.2); osc.frequency.setValueAtTime(659, now + 0.4);
             gain.gain.setValueAtTime(0.12 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.6); osc.start(now); osc.stop(now + 0.6);
-                } else if (type === 'wave_clear') {
-            // [JUICE] jingle curto de wave concluida (3 notas subindo)
+        } else if (type === 'wave_clear') {
             osc.type = 'square'; osc.frequency.setValueAtTime(523, now);
             gain.gain.setValueAtTime(0.07 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.12);
             osc.start(now); osc.stop(now + 0.12);
@@ -1692,37 +1786,22 @@ const audioManager = {
             wg3.gain.setValueAtTime(0.08 * vol, now + 0.24); wg3.gain.linearRampToValueAtTime(0, now + 0.42);
             wc3.start(now + 0.24); wc3.stop(now + 0.42);
         } else if (type === 'boss_rage') {
-            // [JUICE] rugido grave do chefe entrando em furia
-            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(160, now);
-            osc.frequency.exponentialRampToValueAtTime(45, now + 0.55);
-            gain.gain.setValueAtTime(0.22 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.6);
-            osc.start(now); osc.stop(now + 0.6);
-            const br2 = ctx.createOscillator(); const bg2 = ctx.createGain();
-            br2.connect(bg2); bg2.connect(ctx.destination);
-            br2.type = 'square'; br2.frequency.setValueAtTime(80, now + 0.05);
-            br2.frequency.exponentialRampToValueAtTime(30, now + 0.5);
-            bg2.gain.setValueAtTime(0.12 * vol, now + 0.05); bg2.gain.linearRampToValueAtTime(0, now + 0.55);
-            br2.start(now + 0.05); br2.stop(now + 0.55);
-                } else if (type === 'enemy_die') {
-            // Zap principal (BZZT descendente rápido estilo Atari)
-            osc.type = 'square';
-            osc.frequency.setValueAtTime((700 + Math.random() * 250) * pitch, now);
-            osc.frequency.exponentialRampToValueAtTime(55 * pitch, now + 0.1);
-            gain.gain.setValueAtTime(0.13 * vol, now);
-            gain.gain.linearRampToValueAtTime(0, now + 0.1);
-            osc.start(now); osc.stop(now + 0.1);
-
-            // Camada de "crunch"
-            const osc2 = ctx.createOscillator(); const gain2 = ctx.createGain();
-            osc2.connect(gain2); gain2.connect(ctx.destination);
-            osc2.type = 'sawtooth';
-            osc2.frequency.setValueAtTime((380 + Math.random() * 120) * pitch, now);
-            osc2.frequency.exponentialRampToValueAtTime(40 * pitch, now + 0.07);
-            gain2.gain.setValueAtTime(0.085 * vol, now);
-            gain2.gain.linearRampToValueAtTime(0, now + 0.07);
-            osc2.start(now); osc2.stop(now + 0.07);
+            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(165, now);
+            osc.frequency.exponentialRampToValueAtTime(42, now + 0.58);
+            gain.gain.setValueAtTime(0.22 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+            osc.start(now); osc.stop(now + 0.62);
+            tone('square', 82, 28, 0.52, 0.13, 0.04);
+            this._playNoise({ dur: 0.48, type: 'bandpass', freq: 420, endFreq: 140, q: 1.4, gain: 0.16 });
+        } else if (type === 'enemy_die') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime((620 + Math.random() * 200) * pitch, now);
+            osc.frequency.exponentialRampToValueAtTime(65 * pitch, now + 0.11);
+            gain.gain.setValueAtTime(0.11 * vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+            osc.start(now); osc.stop(now + 0.12);
+            tone('sawtooth', (340 + Math.random() * 100) * pitch, 48 * pitch, 0.08, 0.07);
+            this._playNoise({ dur: 0.10, type: 'bandpass', freq: 2200 * pitch, endFreq: 380, q: 1.1, gain: 0.095 });
         } else if (type === 'player_hit') {
-            // Camada principal (o "DRIU" descendente)
             osc.type = 'sawtooth';
             osc.frequency.setValueAtTime(230 * pitch, now);
             osc.frequency.exponentialRampToValueAtTime(32 * pitch, now + 0.16);
@@ -1730,7 +1809,6 @@ const audioManager = {
             gain.gain.linearRampToValueAtTime(0, now + 0.16);
             osc.start(now); osc.stop(now + 0.16);
 
-            // Camada de impacto grave (thump)
             const osc2 = ctx.createOscillator(); const gain2 = ctx.createGain();
             osc2.connect(gain2); gain2.connect(ctx.destination);
             osc2.type = 'sine';
@@ -1740,7 +1818,6 @@ const audioManager = {
             gain2.gain.linearRampToValueAtTime(0, now + 0.13);
             osc2.start(now); osc2.stop(now + 0.13);
 
-            // Camada de "estalo"
             const osc3 = ctx.createOscillator(); const gain3 = ctx.createGain();
             osc3.connect(gain3); gain3.connect(ctx.destination);
             osc3.type = 'square';
@@ -1749,8 +1826,8 @@ const audioManager = {
             gain3.gain.setValueAtTime(0.10 * vol, now);
             gain3.gain.linearRampToValueAtTime(0, now + 0.05);
             osc3.start(now); osc3.stop(now + 0.05);
+            this._playNoise({ dur: 0.11, type: 'lowpass', freq: 1400, endFreq: 220, q: 1.1, gain: 0.12 });
         } else if (type === 'pause') {
-            // [v3] pausa: dois tons descendo (desligando)
             osc.type = 'square';
             osc.frequency.setValueAtTime(560, now);
             osc.frequency.setValueAtTime(370, now + 0.1);
@@ -1758,7 +1835,6 @@ const audioManager = {
             gain.gain.linearRampToValueAtTime(0, now + 0.2);
             osc.start(now); osc.stop(now + 0.2);
         } else if (type === 'unpause') {
-            // [v3] despausa: dois tons subindo (ligando)
             osc.type = 'square';
             osc.frequency.setValueAtTime(370, now);
             osc.frequency.setValueAtTime(560, now + 0.1);
@@ -1766,7 +1842,6 @@ const audioManager = {
             gain.gain.linearRampToValueAtTime(0, now + 0.2);
             osc.start(now); osc.stop(now + 0.2);
         } else if (type === 'perk_pick') {
-            // [v3] perk escolhido: arpejo magico ascendente brilhante
             const pnotes = [523, 659, 784, 1046, 1318];
             for (let i = 0; i < pnotes.length; i++) {
                 const o = ctx.createOscillator(); const gn = ctx.createGain();
@@ -1778,7 +1853,6 @@ const audioManager = {
                 o.start(now + i * 0.055); o.stop(now + i * 0.055 + 0.18);
             }
         } else if (type === 'giveup') {
-            // [v3] desistir: acorde triste descendente (wah-wah-waah)
             const gnotes = [392, 311, 247];
             for (let i = 0; i < gnotes.length; i++) {
                 const st = now + i * 0.36;
@@ -1793,7 +1867,6 @@ const audioManager = {
                 o.start(st); o.stop(st + 0.4);
             }
         } else if (type === 'soul_pickup') {
-            // [v7] a alma CHEGANDO no mago: sino suave de duas notas
             osc.type = 'sine'; osc.frequency.setValueAtTime(740, now);
             osc.frequency.exponentialRampToValueAtTime(1180, now + 0.09);
             gain.gain.setValueAtTime(0.10 * vol, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
@@ -1804,8 +1877,6 @@ const audioManager = {
             sg2.gain.setValueAtTime(0.05 * vol, now + 0.06); sg2.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
             so2.start(now + 0.06); so2.stop(now + 0.22);
         } else if (type === 'ach2') {
-            // [v9] FANFARRA de conquista premium: arpejo ascendente em Dó maior
-            // com nota final segurada + brilho de oitava — satisfatório demais
             const notes = [523.25, 659.25, 783.99, 1046.5];
             for (let i = 0; i < notes.length; i++) {
                 const o = ctx.createOscillator(); const gn = ctx.createGain();
@@ -1818,7 +1889,6 @@ const audioManager = {
                 gn.gain.exponentialRampToValueAtTime(0.001, st + 0.24);
                 o.start(st); o.stop(st + 0.28);
             }
-            // nota final LONGA (a ta-da do fim)
             const of = ctx.createOscillator(); const gf = ctx.createGain();
             of.connect(gf); gf.connect(ctx.destination);
             of.type = 'triangle';
@@ -1827,7 +1897,6 @@ const audioManager = {
             gf.gain.linearRampToValueAtTime(0.10 * vol, now + 0.41);
             gf.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
             of.start(now + 0.38); of.stop(now + 1.0);
-            // brilho de oitava atrás da final (shimmer)
             const os = ctx.createOscillator(); const gs = ctx.createGain();
             os.connect(gs); gs.connect(ctx.destination);
             os.type = 'sine'; os.frequency.setValueAtTime(2637, now + 0.40);
@@ -1836,28 +1905,23 @@ const audioManager = {
             gs.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
             os.start(now + 0.40); os.stop(now + 0.9);
         } else if (type === 'bg_boom') {
-            // [v7] estrondo DISTANTE (meteoro de cenário acertando a cidade)
-            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(90, now);
-            osc.frequency.exponentialRampToValueAtTime(28, now + 0.7);
-            gain.gain.setValueAtTime(0.05 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.7);
+            osc.type = 'sine'; osc.frequency.setValueAtTime(86 * pitch, now);
+            osc.frequency.exponentialRampToValueAtTime(24, now + 0.68);
+            gain.gain.setValueAtTime(0.075 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
             osc.start(now); osc.stop(now + 0.7);
+            this._playNoise({ dur: 0.55, type: 'lowpass', freq: 520, endFreq: 95, q: 1.1, gain: 0.07 });
         } else if (type === 'meteor_crash') {
-            // [v10] CRASH de meteoro no chão (estilo fliperama): estalo de
-            // impacto + boom grave descendo + crunch de ruído + zap agudo
             const dur = 0.85;
-            // 1) estalo seco do primeiro contato
             osc.type = 'square'; osc.frequency.setValueAtTime(340, now);
             osc.frequency.exponentialRampToValueAtTime(38, now + 0.16);
             gain.gain.setValueAtTime(0.20 * vol, now); gain.gain.linearRampToValueAtTime(0, now + 0.16);
             osc.start(now); osc.stop(now + 0.16);
-            // 2) boom grave (o peso da pedra)
             const oB = ctx.createOscillator(), gB = ctx.createGain();
             oB.connect(gB); gB.connect(ctx.destination);
             oB.type = 'sine'; oB.frequency.setValueAtTime(120, now);
             oB.frequency.exponentialRampToValueAtTime(24, now + 0.5);
             gB.gain.setValueAtTime(0.34 * vol, now); gB.gain.linearRampToValueAtTime(0, now + 0.5);
             oB.start(now); oB.stop(now + 0.52);
-            // 3) crunch de ruído (terra e pedra se partindo)
             const nLen = Math.floor(ctx.sampleRate * dur);
             const nBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
             const nD = nBuf.getChannelData(0);
@@ -1868,7 +1932,6 @@ const audioManager = {
             nG.gain.setValueAtTime(0.26 * vol, now); nG.gain.linearRampToValueAtTime(0, now + dur);
             nSrc.connect(nF); nF.connect(nG); nG.connect(ctx.destination);
             nSrc.start(now); nSrc.stop(now + dur);
-            // 4) zap agudo descendo (assinatura arcade)
             const oZ = ctx.createOscillator(), gZ = ctx.createGain();
             oZ.connect(gZ); gZ.connect(ctx.destination);
             oZ.type = 'sawtooth'; oZ.frequency.setValueAtTime(900, now + 0.05);
@@ -3088,22 +3151,46 @@ class Game {
                 y = y1 + gapBase;
             }
 
-            // conduto arcano entalhado no piso principal (bloco largo) ligando os selos
+            // conduto arcano entalhado no piso principal + selo central do santuário
             if (b.w > 400) {
                 const cyLine = b.y + capH + Math.min(18, (b.h - capH) * 0.45);
-                g.strokeStyle = 'rgba(176,138,255,0.22)';
-                g.lineWidth = 1.4;
+                g.strokeStyle = 'rgba(182,144,255,0.28)';
+                g.lineWidth = 1.6;
                 g.beginPath();
                 g.moveTo(b.x + 28, cyLine);
                 g.lineTo(b.x + b.w - 28, cyLine);
                 g.stroke();
                 for (let vx = b.x + 80; vx < b.x + b.w - 70; vx += 140) {
-                    g.fillStyle = 'rgba(205,175,255,0.45)';
+                    g.fillStyle = 'rgba(214,185,255,0.52)';
                     g.beginPath();
-                    g.moveTo(vx, cyLine - 4); g.lineTo(vx + 4, cyLine);
-                    g.lineTo(vx, cyLine + 4); g.lineTo(vx - 4, cyLine);
+                    g.moveTo(vx, cyLine - 4.5); g.lineTo(vx + 4.5, cyLine);
+                    g.lineTo(vx, cyLine + 4.5); g.lineTo(vx - 4.5, cyLine);
                     g.closePath(); g.fill();
                 }
+                // altar/pedra-chave central onde o arquimago inicia
+                const kcx = b.x + b.w * 0.5;
+                g.save();
+                g.fillStyle = 'rgba(145,105,235,0.16)';
+                g.beginPath(); g.arc(kcx, cyLine, 16, 0, Math.PI * 2); g.fill();
+                g.strokeStyle = 'rgba(220,196,255,0.48)';
+                g.lineWidth = 1.4;
+                g.beginPath(); g.arc(kcx, cyLine, 11, 0, Math.PI * 2); g.stroke();
+                g.beginPath();
+                g.moveTo(kcx, cyLine - 8); g.lineTo(kcx + 8, cyLine);
+                g.lineTo(kcx, cyLine + 8); g.lineTo(kcx - 8, cyLine);
+                g.closePath(); g.stroke();
+                g.restore();
+            } else {
+                // capitel entalhado + guarnição metálica nos pilares laterais
+                g.strokeStyle = 'rgba(218,194,148,0.24)';
+                g.lineWidth = 1.4;
+                g.beginPath();
+                g.moveTo(b.x + 10, b.y + capH + 4);
+                g.lineTo(b.x + b.w - 10, b.y + capH + 4);
+                g.stroke();
+                const cxCol = b.x + b.w * 0.5, cyCol = b.y + capH + 14;
+                g.fillStyle = 'rgba(224,195,140,0.34)';
+                g.fillRect(cxCol - 3, cyCol - 3, 6, 6);
             }
 
             // vinheta inferior
@@ -3115,7 +3202,7 @@ class Game {
             g.restore();
 
             // contorno chanfrado suave
-            g.strokeStyle = 'rgba(230,220,255,0.22)';
+            g.strokeStyle = 'rgba(230,220,255,0.24)';
             g.lineWidth = 1.5;
             rrect(b.x - 0.75, b.y - 0.75, b.w + 1.5, b.h + 1.5, 12.5);
             g.stroke();
@@ -5117,6 +5204,7 @@ class Game {
     _loopBody() {
         const TICKS_PER_SECOND = 240;
         const MAX_TICKS_PER_FRAME = 10;
+        if (document.body.dataset.state !== this.state) document.body.dataset.state = this.state;
 
         const now = performance.now();
         if (this.lastTickTime === undefined) this.lastTickTime = now;
@@ -6513,6 +6601,87 @@ class Game {
         fg.fillRect(0, 0, 640, 200);
         this.fogCanvas = fc;
 
+        // ===== ARCOS GÓTICOS EM RUÍNAS (viaduto distante atrás da cidadela) =====
+        const ac = document.createElement('canvas');
+        ac.width = this.width + 80; ac.height = this.height;
+        const ag = ac.getContext('2d');
+        ag.fillStyle = 'rgba(11, 7, 22, 0.72)';
+        const archSpan = 164, archBaseY = this.height, archTopY = 396;
+        ag.beginPath();
+        ag.moveTo(0, archBaseY);
+        for (let ax = 0; ax < ac.width + archSpan; ax += archSpan) {
+            // pilar com capitel quebrado ocasional
+            const brokenArch = (Math.floor(ax / archSpan) % 5 === 2);
+            ag.lineTo(ax, archTopY);
+            ag.lineTo(ax + 34, archTopY);
+            if (brokenArch) {
+                ag.lineTo(ax + 64, archTopY + 34);
+                ag.lineTo(ax + 82, archTopY + 120);
+                ag.lineTo(ax + 108, archTopY + 46);
+                ag.lineTo(ax + 130, archTopY + 6);
+            } else {
+                // arco ogival gótico
+                ag.quadraticCurveTo(ax + 82, archTopY + 86, ax + 130, archTopY);
+            }
+            ag.lineTo(ax + archSpan, archTopY);
+        }
+        ag.lineTo(ac.width, archBaseY);
+        ag.closePath();
+        ag.fill();
+        ag.strokeStyle = 'rgba(135, 102, 210, 0.12)';
+        ag.lineWidth = 1.2;
+        ag.stroke();
+        this.archesCanvas = ac;
+
+        // ===== OBELISCOS DO SANTUÁRIO E BRÁSEIROS DE ALMAS (moldura roguelike nas torres) =====
+        const sc = document.createElement('canvas');
+        sc.width = this.width; sc.height = this.height;
+        const sg = sc.getContext('2d');
+        const drawObelisk = (ox, baseW) => {
+            const topY = 342, botY = 505;
+            const og = sg.createLinearGradient(ox - baseW / 2, topY, ox + baseW / 2, botY);
+            og.addColorStop(0, '#2a223f');
+            og.addColorStop(0.55, '#191428');
+            og.addColorStop(1, '#090710');
+            sg.fillStyle = og;
+            sg.beginPath();
+            sg.moveTo(ox, topY);
+            sg.lineTo(ox + baseW * 0.36, topY + 28);
+            sg.lineTo(ox + baseW * 0.5, botY);
+            sg.lineTo(ox - baseW * 0.5, botY);
+            sg.lineTo(ox - baseW * 0.36, topY + 28);
+            sg.closePath();
+            sg.fill();
+            sg.strokeStyle = 'rgba(182, 148, 255, 0.24)';
+            sg.lineWidth = 1.2;
+            sg.stroke();
+            // runa vertical entalhada
+            sg.strokeStyle = 'rgba(196, 162, 255, 0.35)';
+            sg.lineWidth = 1.4;
+            sg.beginPath();
+            sg.moveTo(ox, topY + 42); sg.lineTo(ox, topY + 114);
+            sg.moveTo(ox - 6, topY + 58); sg.lineTo(ox, topY + 50); sg.lineTo(ox + 6, topY + 58);
+            sg.moveTo(ox - 5, topY + 86); sg.lineTo(ox + 5, topY + 86);
+            sg.stroke();
+            // bacia do braseiro de ferro no topo da torre lateral
+            const bx = ox + (ox < 736 ? 48 : -48), by = 456;
+            sg.strokeStyle = 'rgba(40, 34, 58, 0.9)';
+            sg.lineWidth = 2.4;
+            sg.beginPath(); sg.moveTo(bx, by + 4); sg.lineTo(bx, 495); sg.stroke();
+            sg.fillStyle = '#241e35';
+            sg.beginPath();
+            sg.moveTo(bx - 16, by); sg.lineTo(bx + 16, by);
+            sg.lineTo(bx + 10, by + 9); sg.lineTo(bx - 10, by + 9);
+            sg.closePath();
+            sg.fill();
+            sg.strokeStyle = 'rgba(210, 180, 130, 0.35)';
+            sg.lineWidth = 1;
+            sg.stroke();
+        };
+        drawObelisk(36, 42);
+        drawObelisk(this.width - 36, 42);
+        this.sanctumCanvas = sc;
+
         // ===== [v5] METEOROS DE FUNDO — caem raramente e destroem a cidade PRA SEMPRE =====
         this.bgMeteors = [];
         this.bgBits = [];
@@ -6768,15 +6937,19 @@ class Game {
 
         const px = (this.player && this.state !== 'MENU') ? (this.player.x + this.player.width / 2) : this.width / 2 + Math.sin(t * 0.06) * 240;
         if (this.state !== 'FINALE') {
-            const gx = -(((px - this.width / 2) * 0.03) % 96);
-            g.save();
-            g.strokeStyle = 'rgba(255,255,255,0.06)';
-            g.lineWidth = 1;
-            g.beginPath();
-            for (let x = gx - 96; x < this.width + 96; x += 96) { g.moveTo(x, 0); g.lineTo(x, this.height); }
-            for (let y = 0; y <= this.height; y += 96) { g.moveTo(0, y); g.lineTo(this.width, y); }
-            g.stroke();
-            g.restore();
+            // profundidade sutil de santuário no fundo (substitui a grade branca crua)
+            if (this.archesCanvas) {
+                const archOff = -40 - (px - this.width / 2) * 0.006;
+                g.save();
+                g.globalAlpha = 0.72;
+                g.drawImage(this.archesCanvas, archOff, 0);
+                g.restore();
+            }
+            const sanV = g.createLinearGradient(0, this.height * 0.56, 0, this.height);
+            sanV.addColorStop(0, 'rgba(18, 10, 34, 0)');
+            sanV.addColorStop(1, 'rgba(10, 5, 22, 0.38)');
+            g.fillStyle = sanV;
+            g.fillRect(0, this.height * 0.56, this.width, this.height * 0.44);
         }
 
         {
@@ -7156,6 +7329,39 @@ class Game {
         }
         if (this.cityFar) g.drawImage(this.cityFar.canvas, -64 - (px - this.width / 2) * 0.012, 0);
         if (this.cityNear) g.drawImage(this.cityNear.canvas, -64 - (px - this.width / 2) * 0.030, 0);
+        if (this.state !== 'FINALE' && this.sanctumCanvas) {
+            g.drawImage(this.sanctumCanvas, 0, 0);
+            // chamas etéreas nos braseiros laterais do santuário
+            const brXs = [84, this.width - 84];
+            for (let bi = 0; bi < brXs.length; bi++) {
+                const bx = brXs[bi], by = 454;
+                const fl = 0.78 + Math.sin(t * 6.5 + bi * 2.1) * 0.16 + Math.sin(t * 11.3 + bi) * 0.08;
+                g.save();
+                g.globalCompositeOperation = 'lighter';
+                const glowB = g.createRadialGradient(bx, by - 6, 1, bx, by - 6, 36 * fl);
+                glowB.addColorStop(0, 'rgba(220, 175, 255, 0.36)');
+                glowB.addColorStop(0.45, 'rgba(138, 86, 255, 0.16)');
+                glowB.addColorStop(1, 'rgba(90, 40, 200, 0)');
+                g.fillStyle = glowB;
+                g.beginPath(); g.arc(bx, by - 6, 36 * fl, 0, Math.PI * 2); g.fill();
+                // língua de fogo estilizada
+                g.fillStyle = 'rgba(204, 165, 255, 0.82)';
+                g.beginPath();
+                g.moveTo(bx - 7, by + 2);
+                g.quadraticCurveTo(bx - 4, by - 14 * fl, bx + Math.sin(t * 9 + bi) * 2.5, by - 22 * fl);
+                g.quadraticCurveTo(bx + 4, by - 14 * fl, bx + 7, by + 2);
+                g.closePath();
+                g.fill();
+                g.fillStyle = 'rgba(255, 245, 255, 0.9)';
+                g.beginPath();
+                g.moveTo(bx - 3.5, by + 2);
+                g.quadraticCurveTo(bx, by - 11 * fl, bx + Math.sin(t * 9 + bi) * 1.5, by - 13 * fl);
+                g.quadraticCurveTo(bx + 3.5, by - 11 * fl, bx + 3.5, by + 2);
+                g.closePath();
+                g.fill();
+                g.restore();
+            }
+        }
 
         // [v5] brasas vivas nas ruínas — fogo LEVE tremulando (bem de fundo)
         if (this.fireGlowCanvas) {
@@ -7673,9 +7879,9 @@ class Game {
         }
 
         if (this.terrainCanvas) ctx.drawImage(this.terrainCanvas, 0, 0);
-        // pulso arcano vivo nos degraus e palco da plataforma
+        // pulso arcano vivo nos degraus, condutos e pedra-chave do santuário
         if (this.state !== 'FINALE') {
-            const pulseP = 0.08 + Math.sin(t * 2.2) * 0.04;
+            const pulseP = 0.09 + Math.sin(t * 2.2) * 0.045;
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
             ctx.strokeStyle = 'rgba(192,150,255,' + pulseP.toFixed(3) + ')';
@@ -7687,6 +7893,13 @@ class Game {
                 ctx.lineTo(b.x + b.w - 14, b.y + 1.5);
                 ctx.stroke();
             }
+            // pulso no altar central (x = 736, y ~ 670)
+            const kGlow = 0.16 + Math.sin(t * 2.8) * 0.08;
+            const kg = ctx.createRadialGradient(this.width / 2, 670, 2, this.width / 2, 670, 32);
+            kg.addColorStop(0, 'rgba(216,188,255,' + kGlow.toFixed(3) + ')');
+            kg.addColorStop(1, 'rgba(140,90,255,0)');
+            ctx.fillStyle = kg;
+            ctx.beginPath(); ctx.arc(this.width / 2, 670, 32, 0, Math.PI * 2); ctx.fill();
             ctx.restore();
         }
         // [v9] FRENESIMO: onda de brilho percorrendo o CHÃO (mais forte no boss)
@@ -8495,6 +8708,11 @@ class Player {
         this.perfectRun = true;
         this.orb = new CompanionOrb(this); this.lastShot = 0; this.facing = 1; this.invulnUntil = 0;
         this.muzzleFlashUntil = 0; this.muzzleFlashAngle = 0; // [JUICE] clarao de disparo
+        this.castRipples = [];
+        this.cloakNodes = [];
+        for (let ci = 0; ci < 7; ci++) {
+            this.cloakNodes.push({ x: x + this.width / 2 - ci * 5, y: y + 28 + ci * 5.5 });
+        }
         this.healingFatigueUntil = 0; 
         this.critDealt = false;
         
@@ -8643,7 +8861,19 @@ class Player {
         ctx.beginPath(); ctx.arc(mx, my, 14, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
 
-        // [JUICE] clarao do disparo na ponta do cajado
+        // [JUICE] clarao do disparo + anel de conjuração na ponta do cajado
+        if (this.castRipples && this.castRipples.length) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            for (let ri = 0; ri < this.castRipples.length; ri++) {
+                const rp = this.castRipples[ri];
+                ctx.globalAlpha = rp.alpha * eqAlpha;
+                ctx.strokeStyle = rp.color;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2); ctx.stroke();
+            }
+            ctx.restore();
+        }
         if (Date.now() < this.muzzleFlashUntil) {
             const fade = (this.muzzleFlashUntil - Date.now()) / 70;
             const msz = (18 + Math.random() * 8) * (0.5 + fade * 0.5);
@@ -8886,6 +9116,38 @@ class Player {
         }
 
         this.orb.update();
+
+        // física fluida do manto/cachecol arcano (7 nós ligados)
+        if (this.cloakNodes && this.cloakNodes.length) {
+            const ts = window.timeScale || 1;
+            const ax = this.x + this.width / 2 - this.facing * 5;
+            const ay = this.y + 26 + Math.sin(this.walkTimer) * 2.5 * (this.walkBlend || 0);
+            this.cloakNodes[0].x = ax;
+            this.cloakNodes[0].y = ay;
+            const segLen = 5.8;
+            const wind = Math.sin(this.idleTime * 3.8) * 0.35 - this.vx * 0.72 - this.facing * 0.42;
+            for (let ci = 1; ci < this.cloakNodes.length; ci++) {
+                const prev = this.cloakNodes[ci - 1];
+                const cur = this.cloakNodes[ci];
+                cur.x += wind * 0.45 * ts;
+                cur.y += (0.58 - this.vy * 0.14) * ts;
+                const dx = cur.x - prev.x, dy = cur.y - prev.y;
+                const dist = Math.hypot(dx, dy) || 1;
+                if (dist > segLen) {
+                    cur.x = prev.x + (dx / dist) * segLen;
+                    cur.y = prev.y + (dy / dist) * segLen;
+                }
+            }
+        }
+        if (this.castRipples && this.castRipples.length) {
+            const ts = window.timeScale || 1;
+            for (let ri = this.castRipples.length - 1; ri >= 0; ri--) {
+                const rp = this.castRipples[ri];
+                rp.r += 0.95 * ts;
+                rp.alpha -= 0.045 * ts;
+                if (rp.alpha <= 0.02 || rp.r >= rp.maxR) this.castRipples.splice(ri, 1);
+            }
+        }
     }
 
     shoot() {
@@ -8916,6 +9178,10 @@ class Player {
 
         this.muzzleFlashUntil = Date.now() + 70; this.muzzleFlashAngle = angle; // [JUICE]
         this.staffRecoil = 7;
+        if (this.castRipples && this.castRipples.length < 10) {
+            const ripCol = this.staffIndex === 2 ? '#ffcc44' : (this.staffIndex === 3 ? '#5ad0ff' : '#d6c4ff');
+            this.castRipples.push({ x: centerX, y: centerY, r: 4, maxR: 28, alpha: 0.72, color: ripCol });
+        }
         let dmg = this.stats.damage;
         let critou = false;
         if (this.hp < this.maxHp / 2) dmg *= 1.5;
@@ -9073,13 +9339,45 @@ class Player {
             ctx.drawImage(img, this.x + (this.width - wG) / 2 - this.dashDirection * 36, this.y + bobY, wG, hG);
             ctx.globalAlpha = 0.08;
             ctx.drawImage(img, this.x + (this.width - wG) / 2 - this.dashDirection * 54, this.y + bobY, wG, hG);
+            // riscos aerodinâmicos do dash
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = this.staffIndex === 2 ? '#ffd266' : (this.staffIndex === 3 ? '#6ae0ff' : '#e4d6ff');
+            ctx.lineWidth = 1.6;
+            for (let wl = 0; wl < 4; wl++) {
+                const wy = this.y + 14 + wl * 17;
+                const wx = this.x + this.width / 2 - this.dashDirection * (18 + wl * 8);
+                ctx.globalAlpha = 0.42 - wl * 0.07;
+                ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx - this.dashDirection * 34, wy); ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // manto arcano fluido atrás do mago
+        if (this.cloakNodes && this.cloakNodes.length > 2 && eqAlpha > 0.02) {
+            const cTop = this.staffIndex === 2 ? 'rgba(220,92,42,' : (this.staffIndex === 3 ? 'rgba(42,126,255,' : 'rgba(122,78,224,');
+            const cBot = this.staffIndex === 2 ? 'rgba(255,190,72,' : (this.staffIndex === 3 ? 'rgba(130,226,255,' : 'rgba(208,184,255,');
+            const lastN = this.cloakNodes[this.cloakNodes.length - 1];
+            const firstN = this.cloakNodes[0];
+            const clG = ctx.createLinearGradient(firstN.x, firstN.y, lastN.x, lastN.y);
+            clG.addColorStop(0, cTop + (0.78 * eqAlpha).toFixed(2) + ')');
+            clG.addColorStop(1, cBot + (0.14 * eqAlpha).toFixed(2) + ')');
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for (let ci = 0; ci < this.cloakNodes.length - 1; ci++) {
+                const n0 = this.cloakNodes[ci], n1 = this.cloakNodes[ci + 1];
+                const kW = 1 - ci / (this.cloakNodes.length - 1);
+                ctx.strokeStyle = clG;
+                ctx.lineWidth = 4 + kW * 7.5;
+                ctx.beginPath(); ctx.moveTo(n0.x, n0.y); ctx.lineTo(n1.x, n1.y); ctx.stroke();
+            }
             ctx.restore();
         }
 
         const sq = this.squashY;
         ctx.save();
         ctx.translate(this.x + this.width / 2, this.y + bobY + this.height);
-        ctx.rotate(Math.max(-0.07, Math.min(0.07, this.vx * 0.02))); // inclinacao suave ao andar
+        ctx.rotate(Math.max(-0.085, Math.min(0.085, this.vx * 0.024))); // inclinacao suave ao andar
         ctx.scale(1 / sq, sq);
         if (img && img.complete && img.naturalHeight !== 0) {
             const proporcao = img.naturalWidth / img.naturalHeight;
@@ -9198,6 +9496,26 @@ const OutlinedSprites = {
         // fator de compensação: o sprite dentro do canvas fica do tamanho exato
         c._scaleFix = c.width / W;
         this.cache[key] = c;
+        return c;
+    },
+    flashCache: {},
+    getFlash(type) {
+        if (this.flashCache[type] !== undefined) return this.flashCache[type];
+        const base = this.get(type, 'normal');
+        const img = ASSETS.images[type];
+        if (!img || !img.complete || img.naturalHeight === 0) return null;
+        const pad = base ? this.PAD : 0;
+        const W = img.naturalWidth, H = img.naturalHeight;
+        const c = document.createElement('canvas');
+        c.width = W + pad * 2;
+        c.height = H + pad * 2;
+        const g = c.getContext('2d');
+        g.drawImage(img, pad, pad);
+        g.globalCompositeOperation = 'source-in';
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, c.width, c.height);
+        c._scaleFix = c.width / W;
+        this.flashCache[type] = c;
         return c;
     }
 };
@@ -9457,6 +9775,7 @@ class Enemy {
         this.maxHp = this.hp;
         
         this.targetY = 50 + Math.random() * 200; this.anchorX = x; this.speed = 0.5; this.movePhase = Math.random() * Math.PI * 2; 
+        this.shotRecoil = 0; 
         
         let leechPenalty = (game && game.player && game.player.stats.lifesteal > 0) ? 1.3 : 1.0;
         this.damage = getEnemyBaseDamage(game.wave) * leechPenalty;
@@ -9606,14 +9925,30 @@ class Enemy {
             }
         }
 
+        if (this.shotRecoil > 0) this.shotRecoil *= Math.pow(0.84, window.timeScale);
+        if (this.shotRecoil < 0.05) this.shotRecoil = 0;
+
         let timeWarpFactor = 1.0; const twTier = game.player.perks.timeWarp;
         if (twTier === 1) timeWarpFactor = 0.9; if (twTier === 2) timeWarpFactor = 0.85; if (twTier === 3) timeWarpFactor = 0.8;
 
-        if (this.y < this.targetY) this.y += 1.4 * timeWarpFactor * window.timeScale; 
-        else this.y += Math.sin(game.simTime * 2 + this.movePhase) * 0.2 * timeWarpFactor * window.timeScale;
+        const time = game.simTime;
+        // coreografia distinta por arquétipo (mantendo exatamente o teto e área de combate)
+        let bobAmp = 0.2, bobFreq = 2.0, desiredX = this.anchorX + Math.sin(time + this.movePhase) * 80, latLerp = 0.035;
+        if (this.type === 'triangulo') {
+            desiredX = this.anchorX + Math.sin(time * 1.25 + this.movePhase) * 88 + Math.cos(time * 2.4 + this.movePhase) * 20;
+            bobAmp = 0.28; bobFreq = 2.6; latLerp = 0.042;
+        } else if (this.type === 'losango') {
+            desiredX = this.anchorX + Math.sin(time * 0.9 + this.movePhase) * 76 + Math.sin((time + this.movePhase) * 3) * 16;
+            bobAmp = 0.14; bobFreq = 1.6; latLerp = 0.038;
+        } else if (this.type === 'redondo') {
+            desiredX = this.anchorX + Math.sin(time * 0.95 + this.movePhase) * 84;
+            bobAmp = 0.34; bobFreq = 1.9; latLerp = 0.032;
+        }
 
-        const time = game.simTime; let desiredX = this.anchorX + Math.sin(time + this.movePhase) * 80;
-        this.x += ((desiredX - this.x) * 0.035) * timeWarpFactor * window.timeScale;
+        if (this.y < this.targetY) this.y += 1.4 * timeWarpFactor * window.timeScale; 
+        else this.y += Math.sin(time * bobFreq + this.movePhase) * bobAmp * timeWarpFactor * window.timeScale;
+
+        this.x += ((desiredX - this.x) * latLerp) * timeWarpFactor * window.timeScale;
 
         let separationX = 0; let separationY = 0; let count = 0;
         if (allEnemies) {
@@ -9707,7 +10042,8 @@ class Enemy {
         // a partir da wave 100 desviar exige ler a tela, não só andar
         let bSpeed = (this.isGolden ? 1.4 : 1.0) + Math.min(1.1, Math.max(0, game.wave - 30) / 870);
         if (this.elite === 'veloz') bSpeed *= 1.5;
-        game.bullets.push(ObjectPool.getBullet(this.x + 15, this.y + 15, angle, this.damage, false, { speed: bSpeed, color: bulletColor, isBossAttack: isBossAtk }));
+        this.shotRecoil = 5.5;
+        game.bullets.push(ObjectPool.getBullet(this.x + 15, this.y + 15, angle, this.damage, false, { speed: bSpeed, color: bulletColor, isBossAttack: isBossAtk, enemyType: this.type, isGolden: this.isGolden }));
     }
 
     takeDamage(amount, isCrit = false, srcTag = null) {
@@ -9856,14 +10192,14 @@ class Enemy {
 
         if (img && img.complete && img.naturalHeight !== 0) {
             let tamanhoVisual = this.width * this.escalaVisual;
-            let offsetCentralizado = (tamanhoVisual - this.width) / 2;
-            if (Date.now() - this.lastHitTime < 100) ctx.globalAlpha = 0.5;
+            const hitFlash = Date.now() - this.lastHitTime < 85;
 
-            // [v3] vida 3D: respiracao (squash sutil) + inclinacao na direcao do movimento
+            // [v3] vida 3D: respiracao (squash sutil) + inclinacao na direcao do movimento + coice de disparo
             const breathe = 1 + Math.sin(Date.now() / 320 + this.movePhase) * 0.035;
-            const tilt = Math.max(-0.10, Math.min(0.10, (this.estVX || 0) / 1400));
+            const tilt = Math.max(-0.13, Math.min(0.13, (this.estVX || 0) / 1150));
+            const recoilY = -(this.shotRecoil || 0);
             ctx.save();
-            ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
+            ctx.translate(this.x + this.width / 2, this.y + this.height / 2 + recoilY);
             ctx.rotate(tilt);
             ctx.scale(breathe, 2 - breathe);
             // [v9] o canvas outlined é maior (glow+contorno): _scaleFix mantém o
@@ -9872,8 +10208,21 @@ class Enemy {
                 const sf = outlined._scaleFix || 1;
                 const tv = tamanhoVisual * sf;
                 ctx.drawImage(outlined, -tv / 2, -tv / 2, tv, tv);
+                if (hitFlash) {
+                    const flashSpr = OutlinedSprites.getFlash(this.type);
+                    if (flashSpr) {
+                        ctx.globalAlpha = 0.85;
+                        ctx.drawImage(flashSpr, -tv / 2, -tv / 2, tv, tv);
+                        ctx.globalAlpha = 1;
+                    }
+                }
             } else {
                 ctx.drawImage(tintedSprite || img, -tamanhoVisual / 2, -tamanhoVisual / 2, tamanhoVisual, tamanhoVisual);
+                if (hitFlash) {
+                    ctx.globalCompositeOperation = 'lighter';
+                    ctx.globalAlpha = 0.6;
+                    ctx.drawImage(tintedSprite || img, -tamanhoVisual / 2, -tamanhoVisual / 2, tamanhoVisual, tamanhoVisual);
+                }
             }
             ctx.restore();
 
@@ -10215,8 +10564,8 @@ class Boss extends Enemy {
 
         if (img && img.complete && img.naturalHeight !== 0) {
             let tamanhoVisual = this.width * this.escalaVisual;
-            let offsetCentralizado = (tamanhoVisual - this.width) / 2;
-            if (Date.now() - this.lastHitTime < 100 || Date.now() < this.colorUntil) ctx.globalAlpha = 0.5;
+            const bossHitFlash = Date.now() - this.lastHitTime < 85;
+            if (Date.now() < this.colorUntil) ctx.globalAlpha = 0.72;
             // [v10] AURA VIVA DO CHEFE — mesma linguagem do buraco negro:
             // anel de RUNAS orbitando num plano elíptico, anel de ticks
             // contra-rotando, arco-radar varrendo, halos-lente em cima/embaixo
@@ -10438,7 +10787,21 @@ class Boss extends Enemy {
                 }
                 ctx.restore();
             } else {
-                ctx.drawImage(drawImg, this.x + this.width / 2 - drawSz / 2 + shx, this.y + this.height / 2 - drawSz / 2 + shy, drawSz, drawSz);
+                const bTilt = Math.max(-0.08, Math.min(0.08, (this.estVX || 0) / 1100));
+                const bBreath = 1 + Math.sin(Date.now() / 380) * 0.028;
+                ctx.save();
+                ctx.translate(this.x + this.width / 2 + shx, this.y + this.height / 2 + shy);
+                ctx.rotate(bTilt);
+                ctx.scale(bBreath, 2 - bBreath);
+                ctx.drawImage(drawImg, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
+                if (bossHitFlash) {
+                    const bFlash = OutlinedSprites.getFlash(this.type);
+                    if (bFlash) {
+                        ctx.globalAlpha = 0.82;
+                        ctx.drawImage(bFlash, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
+                    }
+                }
+                ctx.restore();
             }
             
             if (this.shieldActive) {
@@ -10496,11 +10859,68 @@ const BulletSprites = {
 };
 
 const StaffBulletSprites = {
-    _sun: null, _orb: null, _ring: null,
+    _sun: null, _orb: null, _ring: null, _dial: null, _lance: null,
+
+    // Cajado 1: Lança Arcana Cristalina orientada no eixo do tiro
+    lance() {
+        if (this._lance) return this._lance;
+        const W = 128, H = 64, cx = 76, cy = H / 2;
+        const c = document.createElement('canvas');
+        c.width = W; c.height = H;
+        const g = c.getContext('2d');
+
+        // halo violeta-celeste alongado
+        g.save();
+        g.translate(cx - 10, cy);
+        g.scale(1.65, 0.72);
+        const halo = g.createRadialGradient(0, 0, 2, 0, 0, 34);
+        halo.addColorStop(0, 'rgba(245,238,255,0.88)');
+        halo.addColorStop(0.35, 'rgba(182,138,255,0.45)');
+        halo.addColorStop(0.75, 'rgba(116,74,235,0.14)');
+        halo.addColorStop(1, 'rgba(80,40,180,0)');
+        g.fillStyle = halo;
+        g.beginPath(); g.arc(0, 0, 34, 0, Math.PI * 2); g.fill();
+        g.restore();
+
+        // aletas laterais cristalinas
+        g.fillStyle = 'rgba(176,142,255,0.72)';
+        g.beginPath();
+        g.moveTo(cx - 6, cy - 4); g.lineTo(cx - 32, cy - 16); g.lineTo(cx - 20, cy - 2);
+        g.closePath(); g.fill();
+        g.beginPath();
+        g.moveTo(cx - 6, cy + 4); g.lineTo(cx - 32, cy + 16); g.lineTo(cx - 20, cy + 2);
+        g.closePath(); g.fill();
+
+        // lâmina principal facetada (ponta pra direita)
+        const bodyG = g.createLinearGradient(cx - 46, cy, cx + 36, cy);
+        bodyG.addColorStop(0, 'rgba(160,120,255,0.12)');
+        bodyG.addColorStop(0.45, 'rgba(218,195,255,0.92)');
+        bodyG.addColorStop(1, '#ffffff');
+        g.fillStyle = bodyG;
+        g.beginPath();
+        g.moveTo(cx + 38, cy);
+        g.lineTo(cx + 2, cy - 9);
+        g.lineTo(cx - 44, cy);
+        g.lineTo(cx + 2, cy + 9);
+        g.closePath();
+        g.fill();
+
+        // núcleo branco incandescente
+        g.fillStyle = '#ffffff';
+        g.beginPath();
+        g.moveTo(cx + 28, cy);
+        g.lineTo(cx + 2, cy - 4);
+        g.lineTo(cx - 22, cy);
+        g.lineTo(cx + 2, cy + 4);
+        g.closePath();
+        g.fill();
+
+        this._lance = c;
+        return c;
+    },
 
     // [v7] GLIFO SOLAR — um SOL de verdade: corona em camadas, cruz de flare,
     // raios duplos com gradiente, anel de transição, fotosfera com granulação.
-    // Nível premium: cada projétil é um sol minúsculo.
     sun() {
         if (this._sun) return this._sun;
         const size = 128, cx = size / 2;
@@ -10508,17 +10928,15 @@ const StaffBulletSprites = {
         c.width = c.height = size;
         const g = c.getContext('2d');
 
-        // corona externa (halo quente respirando)
         let halo = g.createRadialGradient(cx, cx, 8, cx, cx, 62);
-        halo.addColorStop(0, 'rgba(255,248,214,0.65)');
-        halo.addColorStop(0.35, 'rgba(255,196,40,0.30)');
-        halo.addColorStop(0.7, 'rgba(255,140,10,0.12)');
+        halo.addColorStop(0, 'rgba(255,248,214,0.72)');
+        halo.addColorStop(0.35, 'rgba(255,196,40,0.34)');
+        halo.addColorStop(0.7, 'rgba(255,140,10,0.14)');
         halo.addColorStop(1, 'rgba(255,120,0,0)');
         g.fillStyle = halo;
         g.fillRect(0, 0, size, size);
 
-        // cruz de flare (4 pontas longas e finas)
-        g.fillStyle = 'rgba(255,236,170,0.5)';
+        g.fillStyle = 'rgba(255,236,170,0.58)';
         for (let i = 0; i < 4; i++) {
             const a = i * Math.PI / 2 + 0.08;
             g.beginPath();
@@ -10529,7 +10947,6 @@ const StaffBulletSprites = {
             g.fill();
         }
 
-        // raios LONGOS (8) com gradiente por raio (quente na base, esvaindo na ponta)
         for (let i = 0; i < 8; i++) {
             const a = i * Math.PI / 4;
             const rg = g.createLinearGradient(cx + Math.cos(a) * 16, cx + Math.sin(a) * 16, cx + Math.cos(a) * 52, cx + Math.sin(a) * 52);
@@ -10543,8 +10960,7 @@ const StaffBulletSprites = {
             g.closePath();
             g.fill();
         }
-        // raios CURTOS intercalados (8) — segunda coroa de espinhos
-        g.fillStyle = 'rgba(255,240,160,0.85)';
+        g.fillStyle = 'rgba(255,240,160,0.88)';
         for (let i = 0; i < 8; i++) {
             const a = (i + 0.5) * Math.PI / 4;
             g.beginPath();
@@ -10555,12 +10971,10 @@ const StaffBulletSprites = {
             g.fill();
         }
 
-        // anel de transição (cromosfera)
-        g.strokeStyle = 'rgba(255,220,120,0.55)';
-        g.lineWidth = 1.6;
+        g.strokeStyle = 'rgba(255,220,120,0.68)';
+        g.lineWidth = 1.8;
         g.beginPath(); g.arc(cx, cx, 21, 0, Math.PI * 2); g.stroke();
 
-        // fotosfera (a "superfície" do sol)
         let nucleo = g.createRadialGradient(cx - 3, cx - 3, 1, cx, cx, 19);
         nucleo.addColorStop(0, '#ffffff');
         nucleo.addColorStop(0.3, '#fff3b0');
@@ -10569,7 +10983,6 @@ const StaffBulletSprites = {
         g.fillStyle = nucleo;
         g.beginPath(); g.arc(cx, cx, 19, 0, Math.PI * 2); g.fill();
 
-        // granulação (células de convecção na fotosfera)
         for (let i = 0; i < 16; i++) {
             const a = Math.random() * Math.PI * 2;
             const r = 4 + Math.random() * 11;
@@ -10583,9 +10996,8 @@ const StaffBulletSprites = {
         return c;
     },
 
-    // [v7] CONDUTOR ARCANO — núcleo de plasma com GALÁXIA interna (braços
+    // [v7+] CONDUTOR ARCANO — núcleo de plasma com GALÁXIA interna (braços
     // espirais), arcos de energia, bolhas ascendentes e reflexo de vidro.
-    // Ainda mais premium que o sol.
     orb() {
         if (this._orb) return this._orb;
         const size = 128, cx = size / 2;
@@ -10593,33 +11005,30 @@ const StaffBulletSprites = {
         c.width = c.height = size;
         const g = c.getContext('2d');
 
-        // aura externa em 4 camadas
         let aura = g.createRadialGradient(cx, cx, 4, cx, cx, 62);
-        aura.addColorStop(0, 'rgba(235,250,255,0.95)');
-        aura.addColorStop(0.22, 'rgba(120,205,255,0.55)');
-        aura.addColorStop(0.5, 'rgba(40,110,255,0.28)');
-        aura.addColorStop(0.78, 'rgba(20,60,220,0.12)');
+        aura.addColorStop(0, 'rgba(240,252,255,0.98)');
+        aura.addColorStop(0.22, 'rgba(120,210,255,0.62)');
+        aura.addColorStop(0.5, 'rgba(65,115,255,0.32)');
+        aura.addColorStop(0.78, 'rgba(95,60,235,0.14)');
         aura.addColorStop(1, 'rgba(0,30,180,0)');
         g.fillStyle = aura;
         g.fillRect(0, 0, size, size);
 
-        // corpo de plasma
         let nucleo = g.createRadialGradient(cx - 4, cx - 4, 2, cx, cx, 30);
         nucleo.addColorStop(0, '#ffffff');
-        nucleo.addColorStop(0.22, '#d8f4ff');
+        nucleo.addColorStop(0.22, '#dcf6ff');
         nucleo.addColorStop(0.5, '#52b8ff');
-        nucleo.addColorStop(0.8, '#1c5df0');
+        nucleo.addColorStop(0.8, '#295ef5');
         nucleo.addColorStop(1, 'rgba(20,60,200,0)');
         g.fillStyle = nucleo;
         g.beginPath(); g.arc(cx, cx, 30, 0, Math.PI * 2); g.fill();
 
-        // GALÁXIA interna: dois braços espirais de energia
         g.save();
         g.translate(cx, cx);
         g.rotate(0.6);
         for (let arm = 0; arm < 2; arm++) {
-            g.strokeStyle = 'rgba(220,245,255,0.55)';
-            g.lineWidth = 2;
+            g.strokeStyle = 'rgba(225,248,255,0.62)';
+            g.lineWidth = 2.1;
             g.beginPath();
             for (let s = 0; s <= 16; s++) {
                 const aa = arm * Math.PI + s * 0.22;
@@ -10631,9 +11040,8 @@ const StaffBulletSprites = {
         }
         g.restore();
 
-        // arcos de energia cruzando o núcleo
-        g.strokeStyle = 'rgba(255,255,255,0.75)';
-        g.lineWidth = 1.2;
+        g.strokeStyle = 'rgba(255,255,255,0.82)';
+        g.lineWidth = 1.3;
         for (let i = 0; i < 3; i++) {
             const a = i * 2.1;
             g.beginPath();
@@ -10642,7 +11050,6 @@ const StaffBulletSprites = {
             g.stroke();
         }
 
-        // bolhas de plasma subindo
         for (let i = 0; i < 9; i++) {
             const a = Math.random() * Math.PI * 2;
             const r = 5 + Math.random() * 15;
@@ -10652,10 +11059,9 @@ const StaffBulletSprites = {
             g.fill();
         }
 
-        // reflexo especular duplo (vidro)
-        g.fillStyle = 'rgba(255,255,255,0.75)';
+        g.fillStyle = 'rgba(255,255,255,0.78)';
         g.beginPath(); g.ellipse(cx - 8, cx - 10, 5.5, 3.2, -0.5, 0, Math.PI * 2); g.fill();
-        g.fillStyle = 'rgba(200,235,255,0.3)';
+        g.fillStyle = 'rgba(200,235,255,0.34)';
         g.beginPath(); g.ellipse(cx + 7, cx + 8, 3, 1.8, 0.5, 0, Math.PI * 2); g.fill();
 
         this._orb = c;
@@ -10670,15 +11076,13 @@ const StaffBulletSprites = {
         c.width = c.height = size;
         const g = c.getContext('2d');
 
-        // halo suave do anel
         const rg0 = g.createRadialGradient(cx, cx, r - 12, cx, cx, r + 14);
         rg0.addColorStop(0, 'rgba(80,180,255,0)');
-        rg0.addColorStop(0.5, 'rgba(90,190,255,0.16)');
+        rg0.addColorStop(0.5, 'rgba(90,190,255,0.18)');
         rg0.addColorStop(1, 'rgba(80,180,255,0)');
         g.fillStyle = rg0;
         g.fillRect(0, 0, size, size);
 
-        // hexagrama: dois triângulos sobrepostos
         g.strokeStyle = 'rgba(130,225,255,0.95)';
         g.lineWidth = 2.4;
         g.lineJoin = 'round';
@@ -10694,12 +11098,10 @@ const StaffBulletSprites = {
         };
         tri(0);
         tri(Math.PI);
-        // círculo interno
-        g.strokeStyle = 'rgba(130,225,255,0.4)';
+        g.strokeStyle = 'rgba(130,225,255,0.45)';
         g.lineWidth = 1.4;
         g.beginPath(); g.arc(cx, cx, 32, 0, Math.PI * 2); g.stroke();
 
-        // SELOS nos 6 vértices: brilho + glifo rúnico
         for (let i = 0; i < 6; i++) {
             const a = -Math.PI / 2 + i * Math.PI / 3;
             const x = cx + Math.cos(a) * r, y = cx + Math.sin(a) * r;
@@ -10724,13 +11126,146 @@ const StaffBulletSprites = {
 
         this._ring = c;
         return c;
+    },
+
+    // Segundo aro astrolábio externo contra-rotativo do Condutor Arcano
+    dial() {
+        if (this._dial) return this._dial;
+        const size = 160, cx = size / 2, r = 68;
+        const c = document.createElement('canvas');
+        c.width = c.height = size;
+        const g = c.getContext('2d');
+
+        g.strokeStyle = 'rgba(170,136,255,0.42)';
+        g.lineWidth = 1.4;
+        g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.stroke();
+
+        for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            const maj = i % 6 === 0;
+            const rIn = r - (maj ? 9 : 4);
+            g.strokeStyle = maj ? 'rgba(218,242,255,0.9)' : 'rgba(130,205,255,0.5)';
+            g.lineWidth = maj ? 2.0 : 1.1;
+            g.beginPath();
+            g.moveTo(cx + Math.cos(a) * rIn, cx + Math.sin(a) * rIn);
+            g.lineTo(cx + Math.cos(a) * r, cx + Math.sin(a) * r);
+            g.stroke();
+            if (maj) {
+                const dx = cx + Math.cos(a) * (r + 4), dy = cx + Math.sin(a) * (r + 4);
+                g.fillStyle = '#d4f3ff';
+                g.beginPath();
+                g.moveTo(dx, dy - 3.5); g.lineTo(dx + 3.5, dy);
+                g.lineTo(dx, dy + 3.5); g.lineTo(dx - 3.5, dy);
+                g.closePath(); g.fill();
+            }
+        }
+        this._dial = c;
+        return c;
     }
 };
 /**
- * PROJÉTEIS INIMIGOS APRIMORADOS — textura distinta por cor
+ * PROJÉTEIS INIMIGOS APRIMORADOS — textura e silhueta distinta por arquétipo
  */
 const EnemyBulletFX = {
     cache: {},
+    shapeCache: {},
+    getShape(enemyType, isGolden, color) {
+        const kind = isGolden ? 'golden' : (enemyType || 'orb');
+        const key = kind + '|' + color;
+        if (this.shapeCache[key]) return this.shapeCache[key];
+
+        if (kind === 'triangulo' || kind === 'golden') {
+            const W = 80, H = 56, cx = 44, cy = H / 2;
+            const c = document.createElement('canvas');
+            c.width = W; c.height = H;
+            const g = c.getContext('2d');
+            const cCore = isGolden ? '#fffbe0' : '#ffd8bf';
+            const cMid = isGolden ? '#ffc828' : '#ff4d24';
+            const cRim = isGolden ? '#7a4500' : '#5e0c00';
+            const glow = g.createRadialGradient(cx, cy, 3, cx, cy, 30);
+            glow.addColorStop(0, isGolden ? 'rgba(255,215,60,0.48)' : 'rgba(255,70,35,0.45)');
+            glow.addColorStop(1, 'rgba(0,0,0,0)');
+            g.fillStyle = glow;
+            g.fillRect(0, 0, W, H);
+            // dardo pontiagudo
+            g.fillStyle = cRim;
+            g.beginPath();
+            g.moveTo(cx + 26, cy); g.lineTo(cx - 10, cy - 13); g.lineTo(cx - 22, cy); g.lineTo(cx - 10, cy + 13);
+            g.closePath(); g.fill();
+            const bg = g.createLinearGradient(cx - 18, cy, cx + 22, cy);
+            bg.addColorStop(0, cRim); bg.addColorStop(0.5, cMid); bg.addColorStop(1, cCore);
+            g.fillStyle = bg;
+            g.beginPath();
+            g.moveTo(cx + 22, cy); g.lineTo(cx - 9, cy - 9.5); g.lineTo(cx - 17, cy); g.lineTo(cx - 9, cy + 9.5);
+            g.closePath(); g.fill();
+            g.fillStyle = '#ffffff';
+            g.beginPath();
+            g.moveTo(cx + 15, cy); g.lineTo(cx - 4, cy - 3.5); g.lineTo(cx - 9, cy); g.lineTo(cx - 4, cy + 3.5);
+            g.closePath(); g.fill();
+            this.shapeCache[key] = c;
+            return c;
+        }
+
+        if (kind === 'losango') {
+            const W = 80, H = 56, cx = 42, cy = H / 2;
+            const c = document.createElement('canvas');
+            c.width = W; c.height = H;
+            const g = c.getContext('2d');
+            const isPurp = color === '#800080';
+            const glow = g.createRadialGradient(cx, cy, 3, cx, cy, 28);
+            glow.addColorStop(0, isPurp ? 'rgba(195,90,255,0.45)' : 'rgba(72,175,255,0.45)');
+            glow.addColorStop(1, 'rgba(0,0,0,0)');
+            g.fillStyle = glow;
+            g.fillRect(0, 0, W, H);
+            // lasca prismática em losango alongado
+            g.fillStyle = isPurp ? '#3a0a52' : '#0a2d66';
+            g.beginPath();
+            g.moveTo(cx + 24, cy); g.lineTo(cx, cy - 13); g.lineTo(cx - 24, cy); g.lineTo(cx, cy + 13);
+            g.closePath(); g.fill();
+            g.fillStyle = isPurp ? '#c44dff' : '#40adff';
+            g.beginPath();
+            g.moveTo(cx + 20, cy); g.lineTo(cx, cy - 9.5); g.lineTo(cx - 20, cy); g.lineTo(cx, cy + 9.5);
+            g.closePath(); g.fill();
+            // bisel de cristal superior
+            g.fillStyle = 'rgba(255,255,255,0.52)';
+            g.beginPath();
+            g.moveTo(cx + 20, cy); g.lineTo(cx, cy - 9.5); g.lineTo(cx - 4, cy);
+            g.closePath(); g.fill();
+            g.fillStyle = '#ffffff';
+            g.beginPath();
+            g.moveTo(cx + 10, cy); g.lineTo(cx, cy - 4); g.lineTo(cx - 10, cy); g.lineTo(cx, cy + 4);
+            g.closePath(); g.fill();
+            this.shapeCache[key] = c;
+            return c;
+        }
+
+        if (kind === 'redondo') {
+            const size = 64, cx = size / 2;
+            const c = document.createElement('canvas');
+            c.width = c.height = size;
+            const g = c.getContext('2d');
+            const glow = g.createRadialGradient(cx, cx, 4, cx, cx, 30);
+            glow.addColorStop(0, 'rgba(80,255,140,0.48)');
+            glow.addColorStop(1, 'rgba(0,0,0,0)');
+            g.fillStyle = glow;
+            g.fillRect(0, 0, size, size);
+            const body = g.createRadialGradient(cx - 4, cx - 4, 2, cx, cx, 15);
+            body.addColorStop(0, '#f0fff4');
+            body.addColorStop(0.32, '#62ff95');
+            body.addColorStop(0.75, '#19a84b');
+            body.addColorStop(1, '#063d19');
+            g.fillStyle = body;
+            g.beginPath(); g.arc(cx, cx, 15, 0, Math.PI * 2); g.fill();
+            g.strokeStyle = '#063d19'; g.lineWidth = 2.4;
+            g.beginPath(); g.arc(cx, cx, 15, 0, Math.PI * 2); g.stroke();
+            g.strokeStyle = 'rgba(235,255,240,0.75)'; g.lineWidth = 1.4;
+            g.beginPath(); g.arc(cx, cx, 9, 0, Math.PI * 2); g.stroke();
+            this.shapeCache[key] = c;
+            return c;
+        }
+
+        return this.get(color);
+    },
     get(color) {
         if (this.cache[color]) return this.cache[color];
         const size = 64, cx = size / 2;
@@ -10757,7 +11292,6 @@ const EnemyBulletFX = {
             swirl = 'rgba(120,255,120,0.4)';
         }
 
-        // Glow externo (mais suave e largo)
         let glow = g.createRadialGradient(cx, cx, 6, cx, cx, cx);
         glow.addColorStop(0, glowC);
         glow.addColorStop(0.35, glowC.replace('0.3', '0.12'));
@@ -10766,14 +11300,12 @@ const EnemyBulletFX = {
         g.fillStyle = glow;
         g.fillRect(0, 0, size, size);
 
-        // Anel externo secundário (fino)
         g.strokeStyle = glowC.replace('0.3', '0.15');
         g.lineWidth = 1;
         g.beginPath();
         g.arc(cx, cx, 17, 0, Math.PI * 2);
         g.stroke();
 
-        // Corpo principal (gradiente 3D melhorado)
         let body = g.createRadialGradient(cx - 5, cx - 5, 2, cx, cx, 15);
         body.addColorStop(0, core);
         body.addColorStop(0.2, core);
@@ -10785,14 +11317,12 @@ const EnemyBulletFX = {
         g.arc(cx, cx, 15, 0, Math.PI * 2);
         g.fill();
 
-        // Borda escura (mais grossa)
         g.strokeStyle = rim;
         g.lineWidth = 2.5;
         g.beginPath();
         g.arc(cx, cx, 15, 0, Math.PI * 2);
         g.stroke();
 
-        // Correntes de energia internas (swirls)
         g.strokeStyle = swirl;
         g.lineWidth = 1;
         for (let i = 0; i < 2; i++) {
@@ -10801,14 +11331,12 @@ const EnemyBulletFX = {
             g.stroke();
         }
 
-        // Anel de energia interna
         g.strokeStyle = 'rgba(255,255,255,0.25)';
         g.lineWidth = 1;
         g.beginPath();
         g.arc(cx, cx, 10, 0, Math.PI * 2);
         g.stroke();
 
-        // Pontinhos de energia (mais, com variação)
         for (let i = 0; i < 8; i++) {
             const a = (i / 8) * Math.PI * 2 + 0.3;
             const r = 3 + (i % 4) * 2.5;
@@ -10819,7 +11347,6 @@ const EnemyBulletFX = {
             g.fill();
         }
 
-        // Reflexo especular (brilho de vidro)
         g.fillStyle = 'rgba(255,255,255,0.4)';
         g.beginPath();
         g.ellipse(cx - 4, cx - 5, 3, 2, -0.5, 0, Math.PI * 2);
@@ -10829,8 +11356,6 @@ const EnemyBulletFX = {
         return c;
     },
 
-    // [v5] projéteis do CHEFE: a mesma textura parametrizada por MATIZ — a cor
-    // RGB gira devagar no MESMO projétil (12 buckets pré-renderizados = grátis)
     hueCache: {},
     getHue(hue) {
         const b = Math.floor((((hue % 360) + 360) % 360) / 30) * 30;
@@ -10840,17 +11365,17 @@ const EnemyBulletFX = {
         c.width = c.height = size;
         const g = c.getContext('2d');
         let glow = g.createRadialGradient(cx, cx, 6, cx, cx, cx);
-        glow.addColorStop(0, 'hsla(' + b + ',95%,60%,0.32)');
-        glow.addColorStop(0.35, 'hsla(' + b + ',95%,60%,0.12)');
+        glow.addColorStop(0, 'hsla(' + b + ',95%,60%,0.36)');
+        glow.addColorStop(0.35, 'hsla(' + b + ',95%,60%,0.14)');
         glow.addColorStop(0.65, 'hsla(' + b + ',95%,60%,0.04)');
         glow.addColorStop(1, 'rgba(0,0,0,0)');
         g.fillStyle = glow;
         g.fillRect(0, 0, size, size);
-        g.strokeStyle = 'hsla(' + b + ',95%,65%,0.16)';
+        g.strokeStyle = 'hsla(' + b + ',95%,65%,0.20)';
         g.lineWidth = 1;
         g.beginPath(); g.arc(cx, cx, 17, 0, Math.PI * 2); g.stroke();
         let body = g.createRadialGradient(cx - 5, cx - 5, 2, cx, cx, 15);
-        body.addColorStop(0, 'hsl(' + b + ',100%,92%)');
+        body.addColorStop(0, 'hsl(' + b + ',100%,94%)');
         body.addColorStop(0.2, 'hsl(' + b + ',100%,92%)');
         body.addColorStop(0.45, 'hsl(' + b + ',95%,55%)');
         body.addColorStop(0.75, 'hsl(' + b + ',95%,55%)');
@@ -10860,23 +11385,23 @@ const EnemyBulletFX = {
         g.strokeStyle = 'hsl(' + b + ',90%,22%)';
         g.lineWidth = 2.5;
         g.beginPath(); g.arc(cx, cx, 15, 0, Math.PI * 2); g.stroke();
-        g.strokeStyle = 'hsla(' + b + ',95%,75%,0.4)';
+        g.strokeStyle = 'hsla(' + b + ',95%,75%,0.42)';
         g.lineWidth = 1;
         for (let i = 0; i < 2; i++) {
             g.beginPath();
             g.arc(cx + Math.cos(i * 3.1) * 3, cx + Math.sin(i * 3.1) * 3, 6 + i * 3, i, i + Math.PI * 1.2);
             g.stroke();
         }
-        g.strokeStyle = 'rgba(255,255,255,0.25)';
+        g.strokeStyle = 'rgba(255,255,255,0.28)';
         g.lineWidth = 1;
         g.beginPath(); g.arc(cx, cx, 10, 0, Math.PI * 2); g.stroke();
         for (let i = 0; i < 8; i++) {
             const a = (i / 8) * Math.PI * 2 + 0.3;
             const r = 3 + (i % 4) * 2.5;
-            g.fillStyle = 'hsla(' + b + ',100%,85%,0.7)';
+            g.fillStyle = 'hsla(' + b + ',100%,85%,0.75)';
             g.beginPath(); g.arc(cx + Math.cos(a) * r, cx + Math.sin(a) * r, 0.8 + (i % 3) * 0.5, 0, Math.PI * 2); g.fill();
         }
-        g.fillStyle = 'rgba(255,255,255,0.4)';
+        g.fillStyle = 'rgba(255,255,255,0.45)';
         g.beginPath(); g.ellipse(cx - 4, cx - 5, 3, 2, -0.5, 0, Math.PI * 2); g.fill();
         this.hueCache[b] = c;
         return c;
@@ -10900,16 +11425,16 @@ class Projectile {
         this.homingTier = stats.homingTier || 0; this.isCold = stats.isCold || false; this.canBounce = stats.bouncing || false; this.bouncesLeft = this.canBounce ? 1 : 0;
         this.chainTier = stats.chainTier || 0; this.hasChained = false;
         this.isBossAttack = stats.isBossAttack || false;
-        this.rgbBoss = stats.rgbBoss || false; // [v5] projétil do boss: cor RGB girando
+        this.rgbBoss = stats.rgbBoss || false;
+        this.enemyType = stats.enemyType || null;
+        this.isGoldenBullet = !!stats.isGolden;
         this.hueSeed = Math.random() * 360;
         this._rgbNow = this.hueSeed;
         this.spin = Math.random() * Math.PI * 2;
         if (this.isFragment) {
-            // [v8] fragmento = CHAPA DE NAVE: lasca ACHATADA e alongada
-            // (metade da largura em Y), como placa de casca estalando
             this.frag = [];
             const fn = 3 + Math.floor(Math.random() * 3);
-            const elong = 1.7 + Math.random() * 1.1; // comprimento da chapa
+            const elong = 1.7 + Math.random() * 1.1;
             for (let i = 0; i < fn; i++) {
                 const fa = (i / fn) * Math.PI * 2 + Math.random() * 0.7;
                 this.frag.push([Math.cos(fa) * (0.5 + Math.random() * 0.5) * elong,
@@ -10922,7 +11447,7 @@ class Projectile {
         this.isHomingActive = false; this.target = null;
         this.aimTarget = stats.aimTarget || null;
         this.isCrit = stats.isCritShot || false;
-        this.srcTag = stats.srcTag || null; // [v7] fonte do dano (gráfico de fim de run)
+        this.srcTag = stats.srcTag || null;
         
         if (this.isPlayer && this.homingTier > 0) {
             let chance = this.homingTier === 1 ? 0.7 : (this.homingTier === 2 ? 0.8 : 1.00);
@@ -10976,12 +11501,9 @@ class Projectile {
         this.frameCount++;
         if (this.frag) {
             this.spin += this.fragSpin * window.timeScale;
-            // [v8] sem fagulhas de rastro: o destroço é um pedaço de casca
-            // seco e escuro girando — nada de cometa
         }
         if (this.frameCount % 3 === 0) {
             this.history.push({ x: this.x, y: this.y });
-            // [PERFORMANCE] rastro encurta nos modos equilibrado/performance (full = identico ao antes)
             let maxHistory = Math.max(2, Math.round((this.isPlayer ? 10 : 5) * (game.trailLevel || 1))); 
             if (this.history.length > maxHistory) this.history.shift(); 
         }
@@ -11009,7 +11531,7 @@ class Projectile {
         }
 
         this.x += this.vx * window.timeScale; 
-        this.y += this.vy * window.timeScale;
+        this.y += this.vy * window.timeScale; 
 
         if (this.x < 0 || this.x > game.width) {
             if (this.isPlayer && this.bouncesLeft > 0) {
@@ -11037,8 +11559,6 @@ class Projectile {
             for (let e of game.enemies) {
                 if (this.dead) break;
                 if (e.dead || e.y <= -20) continue;
-                // [v10] o tiro só acerta se tocar a SILHUETA do .png (as áreas
-                // transparentes do sprite são atravessadas de verdade)
                 if (!this.hitsEnemy(e)) continue;
 
                 if (this.isFragment) {
@@ -11047,7 +11567,7 @@ class Projectile {
                 }
 
                 if (this.isCrit) game.hitStop(20);
-                game.spawnHitSparks(this.x, this.y, this.isCrit ? '#ffd700' : 'white'); // [JUICE]
+                game.spawnHitSparks(this.x, this.y, this.isCrit ? '#ffd700' : 'white');
                 e.takeDamage(this.damage, this.isCrit, this.srcTag || 'shot'); if (this.isCold) e.applyCold();
 
                 if (this.chainTier > 0 && !this.hasChained) {
@@ -11078,9 +11598,8 @@ class Projectile {
                 if (this.pierce > 0) this.pierce--; else { this.dead = true; break; }
             }
         } else {
-            // [v9] ESPECTADOR é intangível de verdade: os projéteis ATRAVESSAM
             if (game.player.spectate) {
-                if (this.checkCollision(game.player)) { /* passa reto por dentro */ }
+                if (this.checkCollision(game.player)) { /* intangível */ }
             } else if (this.checkCollision(game.player)) { game.player.takeDamage(this.damage, this.isBossAttack, false, this.isBossAttack ? 'boss' : 'bullet'); this.dead = true; }
         }
     }
@@ -11091,18 +11610,14 @@ class Projectile {
         audioManager.playSfx('shatter');
     }
 
-    // [v8] fragmento = LASCA DE NAVE: chapa alongada escura girando com um
-    // FIO de brasa na borda que esfria. Sem aura circular, sem núcleo
-    // brilhante, sem rastro — um destroço seco (a pedido: nada de bolinhas).
     drawFragment(ctx) {
         const age = Date.now() - (this.bornAt || 0);
-        const heat = Math.max(0, 1 - age / 800); // esfria rápido
-        const sz = this.radius * 3.1; // pequeno (~7px)
+        const heat = Math.max(0, 1 - age / 800);
+        const sz = this.radius * 3.1;
         this.spin += this.fragSpin * 0.55;
         ctx.save();
         ctx.translate(this.x, this.y);
         ctx.rotate(this.spin);
-        // corpo da chapa (metal ardósia escuro)
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#37334c';
         ctx.beginPath();
@@ -11112,12 +11627,10 @@ class Projectile {
         }
         ctx.closePath();
         ctx.fill();
-        // veio central (placa metálica)
         ctx.strokeStyle = 'rgba(255,255,255,0.10)';
         ctx.lineWidth = 0.8;
         ctx.beginPath();
         ctx.moveTo(-sz * 0.7, 0); ctx.lineTo(sz * 0.7, 0); ctx.stroke();
-        // fio de brasa na borda (apaga conforme esfria)
         if (heat > 0) {
             ctx.strokeStyle = 'rgba(255,' + Math.round(110 + heat * 100) + ',45,' + (0.28 + heat * 0.42).toFixed(2) + ')';
             ctx.lineWidth = 1;
@@ -11130,90 +11643,154 @@ class Projectile {
         return (this.x > rect.x && this.x < rect.x + rect.width && this.y > rect.y && this.y < rect.y + rect.height);
     }
 
-    // [v10] colisão com inimigo pela SILHUETA do sprite (máscara de pixels
-    // do .png; fallback geométrico triângulo/losango/redondo)
     hitsEnemy(e) {
         const r = Math.max(2, this.radius * 0.85);
         return EnemyHitbox.hits(e, this.x, this.y, r);
     }
 
     draw(ctx) {
-        if (this.history.length > 1 && !this.isFragment) { // [v7] fragmento não é "bolinha com rastro"
+        if (this.isFragment) { this.drawFragment(ctx); return; }
+        const nowMs = Date.now();
+        const velAng = Math.atan2(this.vy, this.vx);
+
+        if (this.history.length > 1) {
             ctx.save();
             ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            if (this.isPlayer) ctx.globalCompositeOperation = 'lighter';
             for (let i = 0; i < this.history.length - 1; i++) {
                 const p1 = this.history[i]; const p2 = this.history[i + 1];
                 const t = (i + 1) / this.history.length;
-                ctx.globalAlpha = t * (this.isPlayer ? 0.45 : 0.30);
-                ctx.strokeStyle = (!this.isPlayer && this.rgbBoss) ? ('hsla(' + (this._rgbNow | 0) + ',95%,65%,1)') : this.color;
-                ctx.lineWidth = Math.max(1, this.radius * 1.8 * t);
-                ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-
-                if (this.isPlayer) {
-                    ctx.globalAlpha = t * 0.85;
-                    ctx.strokeStyle = '#ffffff';
-                    ctx.lineWidth = Math.max(1, this.radius * 0.6 * t);
+                if (this.isPlayer && this.staffSkin === 3) {
+                    // esteira nebulosa safira-violeta do Condutor Arcano
+                    ctx.globalAlpha = t * 0.56;
+                    ctx.strokeStyle = i % 2 === 0 ? '#38b6ff' : '#9c78ff';
+                    ctx.lineWidth = Math.max(1.4, this.radius * 2.2 * t);
                     ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+                    ctx.globalAlpha = t * 0.85;
+                    ctx.strokeStyle = '#e8f8ff';
+                    ctx.lineWidth = Math.max(0.9, this.radius * 0.7 * t);
+                    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+                } else {
+                    ctx.globalAlpha = t * (this.isPlayer ? 0.50 : 0.32);
+                    ctx.strokeStyle = (!this.isPlayer && this.rgbBoss) ? ('hsla(' + (this._rgbNow | 0) + ',95%,65%,1)') : this.color;
+                    ctx.lineWidth = Math.max(1, this.radius * (this.isPlayer ? 2.0 : 1.7) * t);
+                    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+
+                    if (this.isPlayer) {
+                        ctx.globalAlpha = t * 0.88;
+                        ctx.strokeStyle = this.staffSkin === 2 ? '#fff4c8' : '#ffffff';
+                        ctx.lineWidth = Math.max(1, this.radius * 0.65 * t);
+                        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+                    }
                 }
             }
             ctx.restore();
         }
 
-        let pulse = 1 + Math.sin(Date.now() / 90 + this.x * 0.05) * 0.10;
+        let pulse = 1 + Math.sin(nowMs / 90 + this.x * 0.05) * 0.10;
 
         if (this.isPlayer && this.staffSkin === 2) {
-            let d = this.radius * 6.4 * pulse;
+            // Glifo Solar aprimorado: corona dupla giratória + núcleo estelar
+            let d = this.radius * 6.6 * pulse;
             ctx.save();
             ctx.translate(this.x, this.y);
-            ctx.rotate(Date.now() / 260);
+            ctx.rotate(nowMs / 240);
             ctx.drawImage(StaffBulletSprites.sun(), -d / 2, -d / 2, d, d);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 0.36;
+            ctx.rotate(-nowMs / 130);
+            const d2 = d * 0.76;
+            ctx.drawImage(StaffBulletSprites.sun(), -d2 / 2, -d2 / 2, d2, d2);
             ctx.restore();
         } else if (this.isPlayer && this.staffSkin === 3) {
-            let d = this.radius * 5.6 * pulse;
+            // Condutor Arcano aprimorado: núcleo galáctico + hexagrama + aro astrolábio externo + arcos elétricos vivos
+            let d = this.radius * 5.8 * pulse;
             ctx.drawImage(StaffBulletSprites.orb(), this.x - d / 2, this.y - d / 2, d, d);
-            let rd = this.radius * 8.6;
+            let rd = this.radius * 8.4;
+            let dd = this.radius * 10.0;
             ctx.save();
             ctx.translate(this.x, this.y);
-            ctx.rotate(-Date.now() / 300);
-            ctx.globalAlpha = 0.85;
+            ctx.rotate(-nowMs / 290);
+            ctx.globalAlpha = 0.88;
             ctx.drawImage(StaffBulletSprites.ring(), -rd / 2, -rd / 2, rd, rd);
+            ctx.rotate(nowMs / 190);
+            ctx.globalAlpha = 0.68;
+            ctx.drawImage(StaffBulletSprites.dial(), -dd / 2, -dd / 2, dd, dd);
+            if (Perf.level <= 1) {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.strokeStyle = 'rgba(195,242,255,0.72)';
+                ctx.lineWidth = 1.1;
+                const arcR = this.radius * 3.1;
+                for (let ai = 0; ai < 2; ai++) {
+                    const a0 = this.hueSeed + nowMs * 0.018 + ai * Math.PI;
+                    ctx.beginPath();
+                    ctx.moveTo(Math.cos(a0) * arcR * 0.6, Math.sin(a0) * arcR * 0.6);
+                    ctx.lineTo(Math.cos(a0 + 0.35) * arcR * 1.15, Math.sin(a0 + 0.35) * arcR * 1.15);
+                    ctx.lineTo(Math.cos(a0 + 0.7) * arcR * 0.75, Math.sin(a0 + 0.7) * arcR * 0.75);
+                    ctx.stroke();
+                }
+            }
             ctx.restore();
         } else if (!this.isPlayer) {
-            // [v5] orbe de energia: núcleo texturizado + anel orbital girando;
-            // projéteis do CHEFE ciclam RGB devagar no MESMO projétil
-            let d = this.radius * (this.isBossAttack ? 6.5 : 5.5) * pulse;
-            let sprite;
             if (this.rgbBoss) {
-                const hue = (this.hueSeed + Date.now() / 33) % 360; // ~30°/s: perceptível, nunca abrupto
+                let d = this.radius * (this.isBossAttack ? 6.6 : 5.6) * pulse;
+                const hue = (this.hueSeed + nowMs / 33) % 360;
                 this._rgbNow = hue;
-                sprite = EnemyBulletFX.getHue(hue);
+                const sprite = EnemyBulletFX.getHue(hue);
+                ctx.drawImage(sprite, this.x - d / 2, this.y - d / 2, d, d);
+                const ringR = d * 0.62;
+                const ra = nowMs / 160 + this.hueSeed;
+                ctx.save();
+                ctx.strokeStyle = 'hsla(' + (this._rgbNow | 0) + ',95%,75%,0.65)';
+                ctx.lineWidth = 1.3;
+                ctx.beginPath();
+                ctx.ellipse(this.x, this.y, ringR, ringR * 0.42, ra, 0, Math.PI * 2);
+                ctx.stroke();
+                // losango rúnico externo girando pra leitura clara em enxames de boss
+                ctx.translate(this.x, this.y);
+                ctx.rotate(-nowMs / 240 + this.hueSeed);
+                const dr = d * 0.38;
+                ctx.strokeStyle = 'hsla(' + (this._rgbNow | 0) + ',100%,84%,0.42)';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.moveTo(0, -dr); ctx.lineTo(dr, 0); ctx.lineTo(0, dr); ctx.lineTo(-dr, 0); ctx.closePath();
+                ctx.stroke();
+                ctx.restore();
+            } else if (this.enemyType === 'triangulo' || this.enemyType === 'losango' || this.isGoldenBullet) {
+                // projétil direcionado estilizado (dardo de magma / cristal / solar)
+                const spr = EnemyBulletFX.getShape(this.enemyType, this.isGoldenBullet, this.color);
+                const w = this.radius * 7.6 * pulse, h = this.radius * 5.3 * pulse;
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(velAng);
+                ctx.drawImage(spr, -w * 0.55, -h / 2, w, h);
+                ctx.restore();
             } else {
-                sprite = EnemyBulletFX.get(this.color);
+                const spr = EnemyBulletFX.getShape(this.enemyType, false, this.color);
+                const d = this.radius * 5.6 * pulse;
+                ctx.drawImage(spr, this.x - d / 2, this.y - d / 2, d, d);
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(nowMs / 180 + this.hueSeed);
+                ctx.strokeStyle = 'rgba(220,255,230,0.45)';
+                ctx.lineWidth = 1.1;
+                const tr = d * 0.28;
+                ctx.beginPath();
+                ctx.moveTo(0, -tr); ctx.lineTo(tr * 0.86, tr * 0.5); ctx.lineTo(-tr * 0.86, tr * 0.5); ctx.closePath();
+                ctx.stroke();
+                ctx.restore();
             }
-            ctx.drawImage(sprite, this.x - d / 2, this.y - d / 2, d, d);
-            const ringR = d * 0.62;
-            const ra = Date.now() / 160 + this.hueSeed;
-            ctx.save();
-            ctx.strokeStyle = this.rgbBoss ? ('hsla(' + (this._rgbNow | 0) + ',95%,75%,0.55)') : 'rgba(255,255,255,0.30)';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.ellipse(this.x, this.y, ringR, ringR * 0.42, ra, 0, Math.PI * 2);
-            ctx.stroke();
-            if (Perf.level === 0) {
-                const ox = Math.cos(ra) * ringR, oy = Math.sin(ra) * ringR * 0.42;
-                ctx.fillStyle = this.rgbBoss ? ('hsl(' + (this._rgbNow | 0) + ',100%,85%)') : '#ffffff';
-                ctx.globalAlpha = 0.85;
-                ctx.fillRect(this.x + ox - 1, this.y + oy - 1, 2, 2);
-            }
-            ctx.restore();
         } else {
-            // Cometa branco (cajado 1)
-            let sprite = BulletSprites.get(this.color, this.isPlayer);
-            let d = this.radius * 4.2 * pulse;
-            ctx.drawImage(sprite, this.x - d / 2, this.y - d / 2, d, d);
+            // Cajado 1: Lança Arcana Cristalina orientada
+            const spr = StaffBulletSprites.lance();
+            const w = this.radius * 8.2 * pulse, h = this.radius * 4.1 * pulse;
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(velAng);
+            ctx.drawImage(spr, -w * 0.58, -h / 2, w, h);
+            ctx.restore();
         }
 
-        // efeitos de poder nos tiros do mago (Gelo / Crítico)
         if (this.isPlayer && this.isCold) {
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
@@ -12655,6 +13232,14 @@ Game.prototype.startFinale = function () {
     p.x = pcx - p.width / 2;
     p.y = pcy - p.height;
     p.vx = 0; p.vy = 0; p.grounded = true;
+    p.castRipples = [];
+    p.muzzleFlashUntil = 0;
+    if (p.cloakNodes && p.cloakNodes.length) {
+        for (let ci = 0; ci < p.cloakNodes.length; ci++) {
+            p.cloakNodes[ci].x = pcx - p.facing * 5 - ci * 4.5 * p.facing;
+            p.cloakNodes[ci].y = p.y + 26 + ci * 4.8;
+        }
+    }
     audioManager.playSfx('teleport');
     for (let i = 0; i < 30 && this.particles.length < this.particleCap; i++) {
         const pr = ObjectPool.getParticle(pcx + (Math.random() - 0.5) * 46, pcy - Math.random() * p.height,
@@ -12804,41 +13389,51 @@ Game.prototype.finaleTick = function () {
         // ===== A CIDADE SENDO ENGOLIDA (de cima pra baixo, aos poucos) =====
         const k = (e - f.titleEnd) / f.cityDur;
         f.cityK = k;
-        f.bhGrow = 1.30 * k;   // [v13] GARGANTUA: cresce bem mais enquanto devora
-        this.shake = 1.6 + 3.4 * k + Math.random() * 1.3; // fraco -> forte
+        f.bhGrow = 1.30 * k;   // GARGANTUA: cresce enquanto devora
+        this.shake = 1.6 + 3.4 * k + Math.random() * 1.3;
         setRumble(0.28 + 0.32 * k);
         this._finaleEatCity(dtMs, k, now);
         this._finaleSpawnStreak(now);
     } else if (ph === 2) {
         // ===== A PLATAFORMA: racha, solta as laterais e vira TIJOLO =====
         const k = (e - f.cityEnd) / f.platDur;
-        f.bhGrow = 1.30 + 1.20 * Math.min(1, k * 1.15);   // [v13] GARGANTUA: 2.5x no fim da plataforma
+        f.bhGrow = 1.30 + 1.20 * Math.min(1, k * 1.15);
         this.shake = 5.0 + 4.0 * k + Math.random() * 1.6;
         setRumble(0.6 + 0.32 * k);
-        this._finaleEatCity(dtMs, 1.0, now);   // [v13] escória da cidade: prédios atrasados terminam de cair
+        if (!f._cityCleared) {
+            this._finaleEatCity(dtMs * 2.2, 1.0, now);
+            if (k >= 0.22) this._finaleClearCityLayers();
+        }
         this._finaleEatPlatform(dtMs, k, now);
         this._finaleSpawnStreak(now);
     } else if (ph === 3) {
         // ===== SINGULARIDADE: tudo vira o vazio, o horizonte de eventos SOME =====
         const k = (e - f.platEnd) / (f.singEnd - f.platEnd);
-        f.bhGrow = 2.50 + 1.30 * Math.min(1, k / 0.55);   // [v13] singularidade COLOSSAL (3.8x)
-        f.bhDiskAlpha = Math.max(0, 1 - k / 0.42); // o disco de luz morre
-        // equipamento (cajado/orbe/escudo) dissolve junto com o mundo antes da sucção
+        if (!f._cityCleared) this._finaleClearCityLayers();
+        f.bhGrow = 2.50 + 1.30 * Math.min(1, k / 0.55);
+        f.bhDiskAlpha = Math.max(0, 1 - k / 0.42);
         f.equipAlpha = Math.max(0, 1 - k * 1.35);
         this.finaleEquipAlpha = f.equipAlpha;
         this.shake = 9.2 + Math.random() * 2.4;
         setRumble(0.95);
-        this._finaleProcessCells(this.width / 2, this.height / 2, now); // [v13] as últimas células da plataforma terminam de cair aqui
+        this._finaleProcessCells(this.width / 2, this.height / 2, now);
+        if (k > 0.35 && f.pending.length) {
+            // acelera limpeza final da fila antes da sucção do mago
+            for (let q = 0; q < 6 && f.pending.length; q++) {
+                this._finaleCellBite(f.pending.shift(), this.width / 2, this.height / 2);
+            }
+        }
         this._finaleSpawnStreak(now);
     } else if (ph === 4) {
         // ===== O ENGOLIDO: o mago + o ÚLTIMO PEDAÇO (risadas AQUI, 1x 15s) =====
+        if (!f._cityCleared) this._finaleClearCityLayers();
         const k = (e - f.singEnd) / (f.swallowEnd - f.singEnd);
         if (!f.swallow) {
             if (!f.laughOn) {
                 f.laughOn = true;
-                audioManager.startLaughs(); // risadas.mp3 (1x, 15s) ou procedural
+                audioManager.startLaughs();
             }
-            const cx = this.width / 2, cy = this.height / 2; // a boca: o buraco do fundo
+            const cx = this.width / 2, cy = this.height / 2;
             const px = p.x + p.width / 2, py = p.y + p.height / 2;
             f.swallow = {
                 cx: cx, cy: cy,
@@ -12846,28 +13441,24 @@ Game.prototype.finaleTick = function () {
                 r0: Math.hypot(px - cx, py - cy),
                 ang: Math.atan2(py - cy, px - cx),
                 spin: 0, scale: 1, t0: e,
-                hist: [], lastGhost: e - 50,   // [v12] fantasmas (a alma ficando pra trás)
+                hist: [], lastGhost: e - 50,
                 stretch: 1, flail: 0
             };
-            this.finaleHide = true; // o mago agora é desenhado na mão (espiral)
+            this.finaleHide = true;
         }
-        f.bhGrow = 3.80 + 0.9 * k;   // [v13] continua "se aproximando": 4.7x — o céu É o buraco
+        f.bhGrow = 3.80 + 0.9 * k;
         f.bhDiskAlpha = 0;
         f.equipAlpha = 0;
         this.finaleEquipAlpha = 0;
         const kE = k * k * (3 - 2 * k);
         const s = f.swallow;
-        s.r = s.r * (1 - 0.0037 * (1 + k * 2.2) * dtMs / 4);  // o raio fecha
+        s.r = s.r * (1 - 0.0037 * (1 + k * 2.2) * dtMs / 4);
         if (s.r < 2) s.r = 2;
-        s.ang += (0.0017 + k * 0.0062) * dtMs;                // [v13] espiral ELEGANTE (2-3 voltas, não liquidificador)
+        s.ang += (0.0017 + k * 0.0062) * dtMs;
         s.spin += (0.004 + k * 0.02) * dtMs;
-        s.scale = Math.max(0.05, 1 - Math.pow(kE, 1.45) * 0.95); // [v13] fica GRANDE por mais tempo e some no fim
-        // [v13] SEM ESPAGUETIFICAÇÃO: o chefão mandou o mago ser sugado
-        // NORMAL — corpo inteiro, no máx. um esticão sutil de 14% na tração
+        s.scale = Math.max(0.05, 1 - Math.pow(kE, 1.45) * 0.95);
         s.stretch = 1 + Math.pow(Math.max(0, 1 - s.r / Math.max(40, s.r0)), 2.2) * 0.14;
-        // o DEBATE: ele se debate no começo e desiste perto do fim
         s.flail = Math.sin(e * 0.021) * 0.38 * Math.max(0, 1 - k * 0.8);
-        // [v12] FANTASMAS: cópias atrasadas da alma sendo puxada (afterimage)
         if (e - s.lastGhost > 46) {
             s.lastGhost = e;
             s.hist.push({
@@ -12881,13 +13472,11 @@ Game.prototype.finaleTick = function () {
         this._finaleEatLastPiece(k);
         this.shake = 10 + Math.random() * 5;
         setRumble(1.0 - 0.7 * k);
-        // rastro do mago sendo espaguetificado (agora ALINHADO à tração)
         if (Math.random() < 0.7 && this.particles.length < this.particleCap) {
             const mx = s.cx + Math.cos(s.ang) * s.r;
             const my = s.cy + Math.sin(s.ang) * s.r;
             const pr = ObjectPool.getParticle(mx, my, Math.random() < 0.5 ? '#b48aff' : '#efe6ff',
                 2 + Math.random() * 3, 460, 0);
-            // a poeira arcana DEIXA o corpo na DIREÇÃO DO BURACO (tidal trail)
             pr.vx = (this.width / 2 - mx) * 0.004 + (Math.random() - 0.5) * 0.7;
             pr.vy = (this.height / 2 - my) * 0.004 + (Math.random() - 0.5) * 0.7;
             this.particles.push(pr);
@@ -12900,8 +13489,10 @@ Game.prototype.finaleTick = function () {
     } else if (ph === 5) {
         // a tela inteira fica PRETA
         const k = (e - f.swallowEnd) / (f.blackEnd - f.swallowEnd);
-        // [v13] fim do engolido: a fila de células do ÚLTIMO chão esvazia AGORA
         if (!f.lastPieceDone) this._finaleEatLastPiece(1.0);
+        if (this.terrainCanvas) {
+            this.terrainCanvas.getContext('2d').clearRect(0, 0, this.terrainCanvas.width, this.terrainCanvas.height);
+        }
         f.blackAlpha = k;
         this.shake = (3.5 + Math.random() * 2) * (1 - k);
         setRumble(0.3 * (1 - k));
@@ -12915,7 +13506,6 @@ Game.prototype.finaleTick = function () {
         setRumble(0);
         audioManager.stopLaughs();
         audioManager.stopFinaleRumble();
-        // o fim do fim: conquista suprema + retorno fluido pro menu principal
         const endK = e - f.endEnd;
         if (endK > 900 && !f.finalized) {
             f.finalized = true;
@@ -12924,88 +13514,92 @@ Game.prototype.finaleTick = function () {
         }
     }
 
-    // o vazio atrás de tudo (cresce junto com o buraco; 1 quando R ~ 612+)
+    // o vazio atrás de tudo (cresce junto com o buraco)
     f.voidAlpha = Math.max(0, Math.min(1, (f.bhGrow - 2.0) / 0.55));
 
-    // ===== destroços e riscos continuam voando pro buraco (espiral) =====
-    // [v13] o horizonte agora é GIGANTE: os pedaços morrem ao CRUZAR a borda
-    // de verdade do buraco (não num raio fixo) — e cada entrada vira um
-    // clarinho de matéria sendo comida (feed flash)
+    // ===== destroços e riscos voando em espiral kepleriana pro horizonte =====
     const ccx = this.width / 2, ccy = this.height / 2;
-    const bhR = 102 * (2 + (f.bhGrow || 0));           // raio real do horizonte na tela
-    const killR = Math.max(30, bhR * 0.92);
+    const bhR = 102 * (2 + (f.bhGrow || 0));
+    const killR = Math.max(30, bhR * 1.01);
+    const dtF = dtMs / 16;
     for (let i = f.debris.length - 1; i >= 0; i--) {
         const d = f.debris[i];
-        if (d.delay > 0) { d.delay -= dtMs; continue; } // pedaço "preso" ainda: range e solta depois
         const dx = ccx - d.x, dy = ccy - d.y;
         const dd = Math.hypot(dx, dy) || 1;
-        // SUCÇÃO gravitacional + componente tangencial = espiral de verdade
-        // ([v12] pedaços GRANDES aceleram mais devagar; [v13] vidro é leve e voa;
-        //  [v14] cada pedaço tem CURVATURA PRÓPRIA — as trajetórias divergem,
-        //  o céu inteiro espirala em fios diferentes, não num funil único)
-        const massK = d.kind === 'snap' ? 0.82 : (d.kind === 'glass' ? 1.45 : 1);
-        // [v15] MARÉ QUE TORCE: perto do horizonte a componente TANGENCIAL
-        // INFLA (a espiral fecha) e a sucção radical engorda — a trajetória
-        // se DEFORMA de verdade, cada pedaço engelhotando na própria curva
-        // (é o "pro centro, de forma distorcida" do chefão)
-        const nearK = Math.max(0, 1 - dd / (bhR * 1.5));
-        const tang = (d.spinK != null ? d.spinK : 0.6) * (1 + nearK * nearK * 2.6);
-        const pull = 0.0027 * (dtMs / 16) * (1 + 620 / (dd + 90)) * massK * (1 + nearK * 0.85);
-        d.vx += (dx / dd) * pull + (-dy / dd) * pull * tang;
-        d.vy += (dy / dd) * pull + (dx / dd) * pull * tang;
-        // [v14] arrasto leve + TETO DE VELOCIDADE que abre perto do horizonte:
-        // o pedaço LÊ como corpo rígido acelerando na maré (não vira borrão
-        // nem "teleporta" pro centro — era isso que lia como física quebrada)
-        const dragK = Math.pow(0.9986, dtMs / 16);
+        const massK = d.kind === 'snap' ? 0.90 : (d.kind === 'glass' ? 1.38 : 1.06);
+        const nearK = Math.max(0, 1 - dd / (bhR * 1.55));
+        // Força radial crescente + vórtice tangencial contido = queda em espiral fechando pro centro
+        const radialPull = (0.095 + 28000 / Math.pow(dd + 76, 1.42)) * dtF * massK * 0.16;
+        const tangMag = Math.min(0.80, 0.26 + nearK * 0.48) * (d.spinK != null ? d.spinK : 0.65);
+        d.vx += (dx / dd) * radialPull + (-dy / dd) * radialPull * tangMag;
+        d.vy += (dy / dd) * radialPull + (dx / dd) * radialPull * tangMag;
+        // Dissipação de energia orbital impede órbitas infinitas e garante entrada limpa
+        const dragK = Math.pow(0.972, dtF);
         d.vx *= dragK; d.vy *= dragK;
         const spNow = Math.hypot(d.vx, d.vy);
-        const spCap = 6.4 + 300 / (dd + 45);
+        const spCap = 7.4 + 440 / (dd + 42);
         if (spNow > spCap) { d.vx *= spCap / spNow; d.vy *= spCap / spNow; }
-        d.px = d.x; d.py = d.y;                        // [v13] posição anterior (rastro do movimento)
-        d.x += d.vx * dtMs / 16;
-        d.y += d.vy * dtMs / 16;
-        d.rot += d.vrot * dtMs / 16;
+        d.px = d.x; d.py = d.y;
+        d.x += d.vx * dtF;
+        d.y += d.vy * dtF;
+        d.rot += d.vrot * dtF * (1 + nearK * 0.8);
         d.life -= dtMs;
         if (d.life <= 0 || dd < killR) {
-            // [v13] FLASH DE ALIMENTAÇÃO: a matéria encostou no horizonte —
-            // o buraco "morde" com um clarãozinho onde ela entrou
-            if (dd < killR && f.feeds.length < 26) {
-                f.feeds.push({ x: d.x, y: d.y, t0: e, big: d.kind === 'snap' && d.sw > 30 });
+            if (dd < killR && f.feeds.length < 30) {
+                const rimAng = Math.atan2(d.y - ccy, d.x - ccx);
+                f.feeds.push({ x: ccx + Math.cos(rimAng) * bhR * 1.01, y: ccy + Math.sin(rimAng) * bhR * 1.01, t0: e, big: d.kind === 'snap' && d.sw > 28 });
             }
             f.debris.splice(i, 1);
         }
     }
-    // [v13] poeira viva: sobe, cresce e morre (fumaça de demolição de verdade)
     for (let i = f.puffs.length - 1; i >= 0; i--) {
         const pf = f.puffs[i];
         pf.life -= dtMs;
         if (pf.life <= 0) { f.puffs.splice(i, 1); continue; }
         pf.r += pf.gr * dtMs;
         if (pf.r > pf.rMax) pf.r = pf.rMax;
-        pf.x += pf.vx * dtMs / 16;
-        pf.y += pf.vy * dtMs / 16;
+        pf.x += pf.vx * dtF;
+        pf.y += pf.vy * dtF;
         pf.vx *= 0.985; pf.vy *= 0.985;
     }
-    // [v13] clarões de alimentação morrem sozinhos (380ms)
     for (let i = f.feeds.length - 1; i >= 0; i--) {
-        if (e - f.feeds[i].t0 > 380) f.feeds.splice(i, 1);
+        if (e - f.feeds[i].t0 > 420) f.feeds.splice(i, 1);
     }
-    // [v13] mordidas recentes (a ferida aberta brilha e esfria)
     for (let i = f.recentBites.length - 1; i >= 0; i--) {
         if (e - f.recentBites[i].t0 > 620) f.recentBites.splice(i, 1);
     }
     for (let i = f.streaks.length - 1; i >= 0; i--) {
         const s = f.streaks[i];
-        // [v12] os riscos CURVAM: força tangencial = o céu inteiro espiralando
         const dx = ccx - s.x, dy = ccy - s.y;
         const dd = Math.hypot(dx, dy) || 1;
-        const pull = 0.05 * (dtMs / 16) * (1 + 260 / (dd + 60));
-        s.vx += (dx / dd) * pull + (-dy / dd) * pull * 0.8;
-        s.vy += (dy / dd) * pull + (dx / dd) * pull * 0.8;
-        s.x += s.vx * dtMs / 16; s.y += s.vy * dtMs / 16;
+        const pull = 0.055 * dtF * (1 + 280 / (dd + 60));
+        s.vx += (dx / dd) * pull + (-dy / dd) * pull * 0.72;
+        s.vy += (dy / dd) * pull + (dx / dd) * pull * 0.72;
+        s.x += s.vx * dtF; s.y += s.vy * dtF;
         s.life -= dtMs;
-        if (s.life <= 0 || dd < 20) f.streaks.splice(i, 1);
+        if (s.life <= 0 || dd < Math.max(20, bhR * 1.01)) f.streaks.splice(i, 1);
     }
+};
+
+Game.prototype._finaleClearCityLayers = function () {
+    const f = this.finale;
+    if (!f || f._cityCleared) return;
+    f._cityCleared = true;
+    const clearLayer = (layer) => {
+        if (!layer) return;
+        if (layer.canvas) {
+            layer.canvas.getContext('2d').clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        }
+        if (layer.fires) layer.fires.length = 0;
+        if (layer.buildings) {
+            for (const b of layer.buildings) b._eaten = true;
+        }
+    };
+    clearLayer(this.cityFar);
+    clearLayer(this.cityNear);
+    if (this.cityBurns) this.cityBurns.length = 0;
+    if (this.citySmoke) this.citySmoke.length = 0;
+    if (this.bgSmokePuffs) this.bgSmokePuffs.length = 0;
 };
 
 // [v15] BAKE DA LUZ DO APOCALIPSE: uma ÚNICA passada por camada na abertura
@@ -13119,33 +13713,30 @@ Game.prototype._finaleEatCity = function (dt, k, now) {
         if (!cp) continue;
         const layer = cp.layer;
         const g = layer.canvas.getContext('2d');
-        const off = -64; // parallax: o mago está parado no centro
+        const off = -64;
         const far = cp.depth === 0;
         const pristine = layer.pristine;
         for (const b of layer.buildings) {
             if (b._eaten) continue;
+            const padX = 9;
 
             // ===== ATO 1 — RACHADURAS: o prédio GEME antes de ceder =====
-            // começam um tico ANTES da vez dele (k > delay - 0.10)
             const warnK = Math.max(0, b._delay - 0.10);
             if (k > warnK && b._crackDrawn < b._crackTotal) {
                 const panic = Math.min(1, (k - warnK) / 0.10);
                 const wantSeg = Math.ceil(panic * b._crackTotal);
                 while (b._crackDrawn < wantSeg) {
-                    // avança UM segmento em ALGUMA das rachaduras (rodízio)
                     let did = false;
                     for (const cr of b._cracks) {
                         if (cr.drawn < cr.pts.length - 1) {
                             const a = cr.pts[cr.drawn], b2 = cr.pts[cr.drawn + 1];
                             g.save();
-                            // núcleo da rachadura (escuro, fundo)
-                            g.strokeStyle = 'rgba(2,1,6,0.85)';
-                            g.lineWidth = 1.6;
+                            g.strokeStyle = 'rgba(2,1,6,0.88)';
+                            g.lineWidth = 1.8;
                             g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b2[0], b2[1]); g.stroke();
-                            // borda clara (a pedra abrindo)
-                            g.strokeStyle = 'rgba(200,180,240,0.14)';
-                            g.lineWidth = 0.7;
-                            g.beginPath(); g.moveTo(a[0] + 1.2, a[1]); g.lineTo(b2[0] + 1.2, b2[1]); g.stroke();
+                            g.strokeStyle = 'rgba(255,190,130,0.22)';
+                            g.lineWidth = 0.8;
+                            g.beginPath(); g.moveTo(a[0] + 1.1, a[1]); g.lineTo(b2[0] + 1.1, b2[1]); g.stroke();
                             g.restore();
                             cr.drawn++;
                             b._crackDrawn++;
@@ -13154,7 +13745,6 @@ Game.prototype._finaleEatCity = function (dt, k, now) {
                         }
                     }
                     if (!did) break;
-                    // poeira escorrendo da ponta viva da rachadura
                     if (Math.random() < 0.5 && this.particles.length < this.particleCap) {
                         const cr = b._cracks[Math.floor(Math.random() * b._cracks.length)];
                         const pt = cr.pts[Math.min(cr.pts.length - 1, cr.drawn)];
@@ -13162,11 +13752,10 @@ Game.prototype._finaleEatCity = function (dt, k, now) {
                             Math.random() < 0.6 ? 'rgba(140,125,165,0.45)' : 'rgba(90,80,115,0.5)',
                             1.6 + Math.random() * 2.6, 420 + Math.random() * 300, 0);
                         pr.vx = (Math.random() - 0.5) * 0.5;
-                        pr.vy = 0.15 + Math.random() * 0.55; // poeira CAI da fenda
+                        pr.vy = 0.15 + Math.random() * 0.55;
                         this.particles.push(pr);
                     }
                 }
-                // estalo de pedra cedendo (throttle)
                 if (now - f.lastCrackleAt > 700 && Math.random() < 0.4) {
                     f.lastCrackleAt = now;
                     audioManager.playSfx('shatter');
@@ -13179,17 +13768,12 @@ Game.prototype._finaleEatCity = function (dt, k, now) {
             if (!b._roofDone) {
                 b._roofDone = true;
                 this._finaleRoofOff(g, pristine, b, off, cx, cy, far, now);
-                // a linha de mordida pula a banda do telhado (continua EMBAIXA dela)
                 const skip = 12 + b._roofH + 7;
                 b._eatY = Math.max(b._eatY, skip);
                 b._eraseY = Math.max(b._eraseY, skip);
             }
 
-            // ===== ATO 3 — PEDAÇOS DE FACHADA (chunk a chunk, de cima pra baixo) =====
-            // [v13] nada de evaporar em tirinhas: cada mordida arranca um
-            // CHUNK de parede COM DENTES na borda, e o que voa é o PEDANÇO
-            // de verdade (pixels: janelas, lajes, quinas) + tijolinhos +
-            // cacos de vidro + poeira de demolição
+            // ===== ATO 3 — PEDAÇOS DE FACHADA (faixa inteira a cada andar, zero parede pendurada) =====
             b._eatY += b._rate * dt;
             let biteGuard = 0;
             while (b._eatY > b._nextBite && biteGuard++ < 4) {
@@ -13198,124 +13782,107 @@ Game.prototype._finaleEatCity = function (dt, k, now) {
                 if (remain <= 5) break;
                 const yTop = b.top - 12 + b._eraseY;
                 const ch = Math.min(remain, b._floorH * (0.9 + Math.random() * 0.5));
-                const fullW = Math.random() < 0.20; // às vezes a LAJE INTEIRA cede de vez
-                const cw = fullW ? b.w : Math.max(24, b.w * (0.50 + Math.random() * 0.42));
-                const cx0 = fullW ? b.x : b.x + Math.random() * Math.max(2, b.w - cw);
-                // recorte DENTADO, clipado na faixa deste prédio (não come o vizinho)
+                // Apaga TODA a largura do prédio nessa faixa (dentado no piso, limpeza limpa acima de yTop)
+                g.save();
+                g.globalCompositeOperation = 'destination-out';
+                g.fillStyle = '#000';
+                g.fillRect(b.x - padX, b.top - 80, b.w + padX * 2, Math.max(0, yTop - (b.top - 80) + 2));
+                g.restore();
                 g.save();
                 g.beginPath();
-                g.rect(b.x - 3, yTop - 2, b.w + 6, ch + 5);
+                g.rect(b.x - padX, yTop - 4, b.w + padX * 2, ch + 10);
                 g.clip();
-                this._finaleJagErase(g, cx0, yTop, cw, ch, Math.max(3, Math.round(cw / 15)));
+                this._finaleJagErase(g, b.x - padX, yTop - 2, b.w + padX * 2, ch + 5, Math.max(4, Math.round(b.w / 14)));
                 g.restore();
-                // o CHUNK que voa: os PIXELS de verdade dessa parede
-                const sw = Math.round(Math.max(10, Math.min(cw, b.x + b.w - cx0)));
+                const sw = Math.round(Math.max(10, b.w));
                 if (pristine && sw >= 10 && ch >= 8) {
-                    // [v13] o pedaço ARRANCA pra cima primeiro (pop vertical
-                    // forte, deriva mínima) — ele LENTA na cara do jogador
-                    // antes de ser arrastado pro abismo
-                    const opts = { up: 0.55 + Math.random() * 0.8, spin: 0.045, drift: 0.07 + Math.random() * 0.13 };
-                    if (sw > 66 && ch > 14) {
-                        // pedaço grande demais: PARTE em dois no ar (falha de tensão)
+                    const opts = { up: 0.45 + Math.random() * 0.7, spin: 0.045, drift: 0.14 + Math.random() * 0.18, delay: 0 };
+                    if (sw > 58 && ch > 14) {
                         const split = 0.38 + Math.random() * 0.26;
-                        this._finaleSpawnSnap(off + cx0, yTop, pristine,
-                            Math.round(cx0), Math.round(yTop), Math.round(sw * split), Math.round(ch), opts);
-                        this._finaleSpawnSnap(off + cx0 + sw * split, yTop, pristine,
-                            Math.round(cx0 + sw * split), Math.round(yTop), Math.round(sw * (1 - split)), Math.round(ch),
-                            { up: opts.up * 0.8, spin: 0.05, drift: opts.drift, delay: 40 + Math.random() * 80 }); // [v15] range menor: pedra presa não congela no ar
+                        this._finaleSpawnSnap(off + b.x, yTop, pristine,
+                            Math.round(b.x), Math.round(yTop), Math.round(sw * split), Math.round(ch),
+                            { up: opts.up, spin: 0.045, drift: opts.drift, pushX: -0.32, delay: 0 });
+                        this._finaleSpawnSnap(off + b.x + sw * split, yTop, pristine,
+                            Math.round(b.x + sw * split), Math.round(yTop), Math.round(sw * (1 - split)), Math.round(ch),
+                            { up: opts.up * 0.72, spin: 0.055, drift: opts.drift * 1.15, pushX: 0.32, delay: 0 });
                     } else {
-                        this._finaleSpawnSnap(off + cx0, yTop, pristine,
-                            Math.round(cx0), Math.round(yTop), sw, Math.round(ch), opts);
+                        this._finaleSpawnSnap(off + b.x, yTop, pristine,
+                            Math.round(b.x), Math.round(yTop), sw, Math.round(ch), opts);
                     }
                 }
-                // tijolinhos soltos na beirada do corte (POUCOS: o pedaço
-                // grande é a estrela; o farelo é só tempero)
                 const nD = far ? 1 : (1 + (Math.random() < 0.45 ? 1 : 0));
                 for (let d = 0; d < nD && f.debris.length < 240; d++) {
-                    this._finaleSpawnDebris(off + cx0 + Math.random() * sw, yTop + Math.random() * ch, cx, cy,
+                    this._finaleSpawnDebris(off + b.x + Math.random() * sw, yTop + Math.random() * ch, cx, cy,
                         far ? ['#2c2144', '#170f28'] : ['#2b2140', '#1c142c', '#120b1e'],
                         far ? 6 + Math.random() * 8 : 9 + Math.random() * 13,
                         far ? 0.15 : 0.35, !far);
                 }
-                // cacos de janela (o vidro arcano estilhaçando)
                 if (!far && Math.random() < 0.5) {
                     for (let ig = 0; ig < 1 + (Math.random() < 0.5 ? 1 : 0) && f.debris.length < 240; ig++)
-                        this._finaleSpawnGlass(off + cx0 + Math.random() * sw, yTop + Math.random() * ch, cx, cy);
+                        this._finaleSpawnGlass(off + b.x + Math.random() * sw, yTop + Math.random() * ch, cx, cy);
                 }
-                // poeira de demolição rolando do corte
-                this._finalePuff(off + cx0 + sw * 0.5, yTop + ch * 0.5, 0.8 + Math.random() * 0.8, far ? 0.5 : 1, 'dust');
-                if (Math.random() < 0.5) this._finalePuff(off + cx0 + Math.random() * sw, yTop + ch, 0.6 + Math.random() * 0.7, far ? 0.4 : 0.8, 'dust');
+                this._finalePuff(off + b.x + sw * 0.5, yTop + ch * 0.5, 0.8 + Math.random() * 0.8, far ? 0.5 : 1, 'dust');
+                if (Math.random() < 0.5) this._finalePuff(off + b.x + Math.random() * sw, yTop + ch, 0.6 + Math.random() * 0.7, far ? 0.4 : 0.8, 'dust');
                 b._eraseY += ch;
             }
-            // o fogo da cidade morre junto com o pedaço engolido
             const eatLine = b.top + b._eatY;
-            if (layer.fires) layer.fires = layer.fires.filter(fr => !(fr.x >= b.x - 2 && fr.x <= b.x + b.w + 2 && fr.y < eatLine));
-            // acabou a janela dele? drena as últimas mordidas em rajada
-            // (3.2x UMA vez — o prédio cedendo de vez, sem ainda estar evaporando)
+            if (layer.fires) layer.fires = layer.fires.filter(fr => !(fr.x >= b.x - padX && fr.x <= b.x + b.w + padX && fr.y < eatLine));
             if (b._eatY >= b._h + 14 && !b._rush) { b._rush = true; b._rate *= 3.2; }
             if (b._eraseY >= b._h + 10 || b._h + 14 - b._eraseY <= 5.01) {
                 b._eaten = true;
                 g.save();
                 g.globalCompositeOperation = 'destination-out';
                 g.fillStyle = '#000';
-                g.fillRect(b.x - 3, b.top - 14, b.w + 6, b._h + 22);
+                // Apagamento completo da coluna (pináculos, antenas, contrafortes e entulho da base)
+                g.fillRect(b.x - padX, b.top - 80, b.w + padX * 2, b._h + 110);
                 g.restore();
             }
         }
     }
-    // cicatrizes de meteoro/fumaça da cidade: morrem com seus prédios
     if (this.cityBurns) this.cityBurns = this.cityBurns.filter(bb => !(bb.b && bb.b._eaten));
     if (this.citySmoke) this.citySmoke = this.citySmoke.filter(sm => !(sm.b && sm.b._eaten));
-    // estrondos ocasionais (a cidade despedaçando)
+    if (k >= 0.96 && !f._cityCleared) this._finaleClearCityLayers();
     if (now - f.lastBoomAt > 1400 + Math.random() * 1200) {
         f.lastBoomAt = now;
         audioManager.playSfx('bg_boom');
     }
 };
 
-// [v12] O TELHADO ARRANCA: a coroa do prédio (telhado, ameias, coroa cônica,
-// antenas com sua luzinha vermelha) é DECAPITADA da camada viva e vira 2–4
-// ESTILHAÇOS que são os PRÓPRIOS PIXELS do prédio — arrancados pra CIMA
-// primeiro (inércia), depois sugados em espiral pro buraco negro
 Game.prototype._finaleRoofOff = function (g, pristine, b, off, cx, cy, far, now) {
     const f = this.finale;
-    const bandTop = b.top - 54;
-    const bandH = 54 + b._roofH;
-    // apaga a coroa da camada VIVA (o prédio fica decapitado, com toco dentado)
+    const padX = 9;
+    const bandTop = b.top - 78;
+    const bandH = 78 + b._roofH + 6;
+    // Apaga toda a coroa/antenas/pináculos sem deixar nenhum pixel flutuando
     g.save();
     g.globalCompositeOperation = 'destination-out';
     g.fillStyle = '#000';
-    g.fillRect(b.x - 3, bandTop, b.w + 6, bandH);
-    // dentes irregulares na base do corte (o "toco" do telhado)
+    g.fillRect(b.x - padX, bandTop, b.w + padX * 2, bandH);
     const teeth = 3 + Math.floor(b.w / 26);
     for (let t = 0; t < teeth; t++) {
         const tx = b.x + (b.w + 6) * (t / teeth) - 3;
         g.fillRect(tx + Math.random() * 4, b.top + b._roofH - 4, 5 + Math.random() * 8, 2.5 + Math.random() * 5);
     }
     g.restore();
-    // estilhaços: fatias HORIZONTAIS da banda (pixels de verdade do telhado)
-    // [v13] DECAPITAÇÃO EM SÉRIE: as fatias soltam UMA DEPOIS DA OUTRA
-    // (delay escalonado) — o telhado se DESMONTA, não explode
+    // Estilhaços de telhado arrancam NA HORA (delay: 0) com leve impulso de ruptura
     if (pristine) {
         const nSh = 2 + Math.floor(Math.random() * 2) + (b.w > 110 ? 1 : 0);
         let sx = b.x - 3;
-        let dly = 0;
         for (let i = 0; i < nSh; i++) {
             const rest = (b.x + b.w + 3) - sx;
             if (rest < 10) break;
-            const sw = Math.min(rest, (b.w + 6) / nSh * (0.7 + Math.random() * 0.55));
-            const sy = bandTop + Math.random() * 4;
+            const sw = Math.min(rest, (b.w + 6) / nSh * (0.72 + Math.random() * 0.5));
+            const sy = b.top - 52 + Math.random() * 4;
+            const sh = Math.min(bandH, 52 + b._roofH);
+            const fanX = (i - (nSh - 1) * 0.5) * 0.35;
             this._finaleSpawnSnap(off + sx, sy, pristine,
-                Math.round(sx), Math.round(sy), Math.round(sw), Math.round(bandH - Math.random() * 8),
-                { up: 0.7 + Math.random() * 1.1, drift: 0.05 + Math.random() * 0.15, spin: 0.05, delay: dly });
-            dly += 60 + Math.random() * 90; // [v15] range menor: desmonta rápido, sem pedra congelada
-            sx += sw * (0.85 + Math.random() * 0.3);
+                Math.round(sx), Math.round(sy), Math.round(sw), Math.round(sh - Math.random() * 6),
+                { up: 0.65 + i * 0.22 + Math.random() * 0.6, drift: 0.14 + Math.random() * 0.16, pushX: fanX, spin: 0.05, delay: 0 });
+            sx += sw * 0.92;
         }
     }
-    // [v13] fumaça de demolição rolando da linha do corte
     this._finalePuff(off + b.x + b.w * 0.3, b.top + b._roofH - 6, 0.9 + Math.random() * 0.6, far ? 0.5 : 1, 'dust');
     this._finalePuff(off + b.x + b.w * 0.7, b.top + b._roofH - 6, 0.9 + Math.random() * 0.6, far ? 0.5 : 1, 'dust');
-    // poeira do arranque + tijolinhos soltos da coroa
     const nP = far ? 4 : 8;
     for (let i = 0; i < nP && this.particles.length < this.particleCap; i++) {
         const pr = ObjectPool.getParticle(off + b.x + Math.random() * b.w, b.top + b._roofH - Math.random() * 8,
@@ -13330,53 +13897,36 @@ Game.prototype._finaleRoofOff = function (g, pristine, b, off, cx, cy, far, now)
             cx, cy, far ? ['#2c2144', '#170f28'] : ['#2b2140', '#1c142c'],
             6 + Math.random() * 10, 0.2, !far);
     }
-    // o estrondo do telhado (throttle pra não virar metralhadora)
     if (now - f.lastRoofAt > 480) {
         f.lastRoofAt = now;
         audioManager.playSfx('bg_boom');
     }
 };
 
-// [v12] pedaço de mundo sugado em ESPIRAL pro buraco. TIJOLO DE VERDADE:
-// face com gradiente, bisel claro em cima e sombra embaixo (pré-computado
-// no spawn — desenhar é só 2 fillRect + 2 linhas por tijolo)
-// [v14] tijolos MAIORES e com paleta mais clara na camada da frente (o
-// farelo quase-preto não lia contra o céu) + curvatura própria de espiral
 Game.prototype._finaleSpawnDebris = function (x, y, cx, cy, colors, sz, litK, withWindows) {
     const f = this.finale;
     if (!f || f.debris.length >= 240) return;
     const dx = cx - x, dy = cy - y;
     const dd = Math.hypot(dx, dy) || 1;
     const colHex = colors[Math.floor(Math.random() * colors.length)];
-    // pré-computa as 3 faces do tijolo (clara / base / escura) a partir do hex
     const r = parseInt(colHex.substr(1, 2), 16), gg = parseInt(colHex.substr(3, 2), 16), b2 = parseInt(colHex.substr(5, 2), 16);
     const cl = (v, a) => Math.max(0, Math.min(255, Math.round(v + a)));
     f.debris.push({
         x: x, y: y, px: x, py: y, delay: 0,
-        vx: dx / dd * (0.5 + Math.random() * 0.9) + (Math.random() - 0.5) * 0.4,
-        vy: dy / dd * (0.5 + Math.random() * 0.9) - 0.5 + (Math.random() - 0.5) * 0.3,
+        vx: dx / dd * (0.55 + Math.random() * 0.9) + (Math.random() - 0.5) * 0.45,
+        vy: dy / dd * (0.55 + Math.random() * 0.9) - 0.5 + (Math.random() - 0.5) * 0.35,
         rot: Math.random() * 6.28, vrot: (Math.random() - 0.5) * 0.14,
-        spinK: 0.42 + Math.random() * 0.4,
+        spinK: 0.46 + Math.random() * 0.34,
         w: sz, h: sz * (0.45 + Math.random() * 0.4),
         lit: withWindows && Math.random() < litK,
-        hot: Math.random() < 0.14, // tijolos aquecidos pelo disco de acreção
+        hot: Math.random() < 0.14,
         color: colHex,
         cTop: 'rgb(' + cl(r, 32) + ',' + cl(gg, 28) + ',' + cl(b2, 40) + ')',
         cBot: 'rgb(' + cl(r, -18) + ',' + cl(gg, -16) + ',' + cl(b2, -10) + ')',
-        life: 2200 + Math.random() * 1400
+        life: 3600 + Math.random() * 1400
     });
 };
 
-// [v12→v14] PEDANÇO DE MUNDO DE VERDADE: um recorte de PIXELS de um canvas
-// real (cidade pristina / plataforma pristina) que arranca e voa pro buraco.
-// [v14] O PEDANÇO AGORA É PRÉ-RENDERIZADO no spawn com:
-//   (1) contorno DENTADO — o pedaço tem a FORMA da mordida que o arrancou
-//       (nada de retângulo clínico de cartolina);
-//   (2) VÉU DE LUAR VIOLETA + quinas iluminadas — as fachadas são quase
-//       PRETAS (#171021→#050308): sem isso o pedaço SUMIA contra o céu
-//       escuro (era essa a leitura de "confete horrível");
-//   (3) sombra própria na base — lê como MASSA caindo, não como sprite.
-// Por frame continua sendo UM drawImage (o pré-render é uma vez, no spawn).
 Game.prototype._finaleSpawnSnap = function (x, y, src, sx, sy, sw, sh, opts) {
     const f = this.finale;
     if (!f || !src || f.debris.length >= 240 || sw < 4 || sh < 3) return;
@@ -13385,16 +13935,14 @@ Game.prototype._finaleSpawnSnap = function (x, y, src, sx, sy, sw, sh, opts) {
     const mx = x + sw / 2, my = y + sh / 2;
     const dx = cx - mx, dy = cy - my;
     const dd = Math.hypot(dx, dy) || 1;
-    const drift = o.drift != null ? o.drift : (0.10 + Math.random() * 0.28);
+    const drift = o.drift != null ? o.drift : (0.14 + Math.random() * 0.28);
 
-    // ---- pré-render do pedaço (uma vez; forma + luz + volume) ----
     let cv = null;
     try {
         const W = Math.max(1, Math.round(sw)), H = Math.max(1, Math.round(sh));
         cv = document.createElement('canvas');
         cv.width = W; cv.height = H;
         const cg = cv.getContext('2d');
-        // polígono dentado: topo/fundo com dentes de laje, laterais tortas
         const t = Math.max(2, Math.round(sw / 14));
         const jx = Math.min(4, sw * 0.16), jy = Math.min(3.2, Math.max(1.2, sh * 0.26));
         const jag = [];
@@ -13413,46 +13961,42 @@ Game.prototype._finaleSpawnSnap = function (x, y, src, sx, sy, sw, sh, opts) {
         cg.save();
         tracePath(cg); cg.clip();
         cg.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
-        // véu de luar (a fachada quase preta PRECISA de luz pra ler no escuro)
         const bk = o.bright != null ? o.bright : 1;
         cg.globalCompositeOperation = 'lighter';
         const lg = cg.createLinearGradient(0, 0, sw * 0.8, sh);
-        lg.addColorStop(0, 'rgba(148,128,205,' + (0.17 * bk).toFixed(3) + ')');
-        lg.addColorStop(0.45, 'rgba(96,84,140,' + (0.06 * bk).toFixed(3) + ')');
+        lg.addColorStop(0, 'rgba(175,140,210,' + (0.14 * bk).toFixed(3) + ')');
+        lg.addColorStop(0.5, 'rgba(110,84,150,' + (0.05 * bk).toFixed(3) + ')');
         lg.addColorStop(1, 'rgba(50,38,95,0)');
         cg.fillStyle = lg;
         cg.fillRect(0, 0, sw, sh);
         cg.globalCompositeOperation = 'source-over';
-        // sombra interna na base (volume de massa)
         const sgd = cg.createLinearGradient(0, sh * 0.55, 0, sh);
         sgd.addColorStop(0, 'rgba(0,0,0,0)');
-        sgd.addColorStop(1, 'rgba(0,0,0,0.30)');
+        sgd.addColorStop(1, 'rgba(0,0,0,0.34)');
         cg.fillStyle = sgd;
         cg.fillRect(0, 0, sw, sh);
         cg.restore();
-        // quina pegando luz (o recorte "respira")
+        // Borda sombreada discreta em vez de contorno branco chapado de adesivo
         cg.save();
         tracePath(cg);
-        cg.strokeStyle = 'rgba(205,190,250,0.30)';
-        cg.lineWidth = 1.1;
+        cg.strokeStyle = 'rgba(255,190,130,0.16)';
+        cg.lineWidth = 0.9;
         cg.stroke();
         cg.restore();
     } catch (err) { cv = null; }
 
-    // [v14] rotação com INÉRCIA DE MASSA: laje grande gira DEVAGAR, tijolo
-    // pequeno gira rápido (antes tudo girava igual — lia como confete)
-    const massRot = (Math.random() - 0.5) * 0.085 * (44 / Math.max(16, sw));
+    const massRot = (Math.random() - 0.5) * 0.08 * (44 / Math.max(16, sw));
     f.debris.push({
-        x: mx, y: my, px: mx, py: my, delay: o.delay || 0,
-        vx: (dx / dd) * drift + (Math.random() - 0.5) * 0.55,
-        vy: (dy / dd) * drift - (o.up || 0) + (Math.random() - 0.5) * 0.35,
+        x: mx, y: my, px: mx, py: my, delay: 0,
+        vx: (dx / dd) * drift + (o.pushX || 0) + (Math.random() - 0.5) * 0.45,
+        vy: (dy / dd) * drift - (o.up || 0) + (Math.random() - 0.5) * 0.30,
         rot: (Math.random() - 0.5) * 0.14,
         vrot: massRot * (o.spin != null ? (o.spin / 0.045) : 1),
         kind: 'snap',
         snap: src, sxi: sx, syi: sy, sw: sw, sh: sh, cv: cv,
-        spinK: 0.35 + Math.random() * 0.42,   // [v14] curvatura de espiral própria
+        spinK: 0.45 + Math.random() * 0.35,
         w: sw, h: sh,
-        life: 2700 + Math.random() * 1300
+        life: 3900 + Math.random() * 1400
     });
 };
 
@@ -13546,56 +14090,48 @@ Game.prototype._finalePuff = function (x, y, sc, aK, tone) {
 Game.prototype._finaleCellBite = function (c, cx, cy) {
     const f = this.finale;
     const g = this.terrainCanvas.getContext('2d');
-    this._finaleJagErase(g, c.x, c.y, c.w, c.h, Math.max(3, Math.round(c.w / 13)));
-    // o pedaço que voa (pixels reais do cenário) — [v14] com o pré-render
-    // dentado + luz (o cenário é mais claro que a cidade: véu mais fraco)
+    this._finaleJagErase(g, c.x - 3, c.y - 3, c.w + 6, c.h + 6, Math.max(3, Math.round(c.w / 13)));
     if (f.terrainPristine && c.w >= 12 && c.h >= 10) {
-        // [v15] pendurar menos (50–170ms): o pedaço RANGE e solta — um delay
-        // longo lia como FANTASMA da construção parado no ar
-        const hang = Math.random() < 0.26 ? 50 + Math.random() * 120 : 0;
         this._finaleSpawnSnap(c.x, c.y, f.terrainPristine,
             Math.round(c.x), Math.round(c.y), Math.round(c.w), Math.round(c.h),
-            { up: 0.1 + Math.random() * 0.4, spin: 0.045, drift: 0.14 + Math.random() * 0.2, delay: hang, bright: 0.55 });
+            { up: 0.25 + Math.random() * 0.45, spin: 0.045, drift: 0.16 + Math.random() * 0.22, pushX: c.side === 'L' ? 0.22 : -0.22, delay: 0, bright: 0.58 });
         if (c.w > 52 && Math.random() < 0.6) {
-            // célula grande: um calhau a mais racha dela
-            this._finaleSpawnSnap(c.x + c.w * 0.5, c.y, f.terrainPristine,
+            this._finaleSpawnSnap(c.x + c.w * 0.48, c.y, f.terrainPristine,
                 Math.round(c.x + c.w * 0.45), Math.round(c.y), Math.round(c.w * 0.5), Math.round(c.h),
-                { up: 0.2 + Math.random() * 0.4, spin: 0.05, drift: 0.2, delay: 90 + Math.random() * 160, bright: 0.55 });
+                { up: 0.4 + Math.random() * 0.45, spin: 0.055, drift: 0.22, pushX: c.side === 'L' ? -0.25 : 0.25, delay: 0, bright: 0.58 });
         }
     }
-    // tijolinhos soltos (POUCOS: o SLAB de cenário é a estrela da mordida)
     const brickC = ['#4a4258', '#332b44', '#262133', '#3a3348'];
     const n = 1 + Math.floor(c.w / 30);
     for (let i = 0; i < n && f.debris.length < 240; i++) {
         this._finaleSpawnDebris(c.x + Math.random() * c.w, c.y + Math.random() * c.h,
             cx, cy, brickC, 8 + Math.random() * 12, 0, false);
     }
-    // fagulha rúnica (o brilho do palco estourando)
     if (Math.random() < 0.22) this._finaleSpawnGlass(c.x + Math.random() * c.w, c.y + c.h * 0.5, cx, cy, true);
-    // poeira do vazio vazando pela ferida (o piso abre pra luz de baixo)
     this._finalePuff(c.x + c.w / 2, c.y + c.h / 2, 0.7 + Math.random() * 0.7, 0.85, c.floor ? 'void' : 'dust');
-    // a ferida recente (brilha e esfria — desenhada no drawFinale)
     if (f.recentBites.length < 24) f.recentBites.push({ x: c.x + c.w / 2, y: c.y, h: c.h, t0: (this.finale ? this._finaleT() : Date.now()) });
     if (c.side === 'L') f.eatL = Math.max(f.eatL, c.x + c.w);
     else if (c.side === 'R') f.eatR = Math.min(f.eatR, c.x);
 };
 
-// [v13] processa a fila de células: poucas por tick = desmoronamento
-// PROGRESSIVO de verdade (a platibanda cede aos poucos, na cara do mago)
 Game.prototype._finaleProcessCells = function (cx, cy, now) {
     const f = this.finale;
-    if (!f || !f.pending.length) return;
-    let n = 3 + (Perf.level === 0 ? 1 : 0);
-    while (f.pending.length && n-- > 0) {
-        this._finaleCellBite(f.pending.shift(), cx, cy);
+    if (!f) return;
+    if (f.pending.length) {
+        let n = 3 + (Perf.level === 0 ? 1 : 0);
+        while (f.pending.length && n-- > 0) {
+            this._finaleCellBite(f.pending.shift(), cx, cy);
+        }
+        if (now - f.lastShatterAt > 1500) { f.lastShatterAt = now; audioManager.playSfx('shatter'); }
     }
-    if (now - f.lastShatterAt > 1500) { f.lastShatterAt = now; audioManager.playSfx('shatter'); }
+    // Varredura guilhotina atrás da frente de colapso: zero fiapo ou pixel órfão pra trás
+    if (this.terrainCanvas) {
+        const g = this.terrainCanvas.getContext('2d');
+        if (f.eatL > 6) g.clearRect(0, 440, Math.min(this.terrainCanvas.width, f.eatL - 4), 280);
+        if (f.eatR < 1466) g.clearRect(Math.max(0, f.eatR + 4), 440, this.terrainCanvas.width - Math.max(0, f.eatR + 4), 280);
+    }
 };
 
-// [v12] RACHADURAS da plataforma: polilinhas dentadas pré-geradas nas juntas
-// críticas (torres, degraus) e — NOVIDADE — na FACE DO PISO (a laje que o
-// mago pisou a vida inteira) e na frente da parede, com trincos DIAGONAIS
-// convergindo pro pedacinho do meio (é ali que o mundo vai terminar).
 Game.prototype._finaleBuildCracks = function () {
     const cracks = [];
     const mk = (x0, y0, x1, y1, segs) => {
@@ -13609,43 +14145,33 @@ Game.prototype._finaleBuildCracks = function () {
         }
         return { pts: pts, drawn: 0 };
     };
-    // torre esquerda
     cracks.push(mk(38, 494, 30, 688, 9));
     cracks.push(mk(72, 492, 80, 688, 9));
     cracks.push(mk(52, 500, 58, 620, 6));
-    cracks.push(mk(4, 566, 198, 578, 8));       // junta do degrau esquerdo
-    // torre direita (espelhada)
+    cracks.push(mk(4, 566, 198, 578, 8));
     cracks.push(mk(1434, 494, 1442, 688, 9));
     cracks.push(mk(1400, 492, 1392, 688, 9));
     cracks.push(mk(1420, 500, 1414, 620, 6));
-    cracks.push(mk(1468, 566, 1274, 578, 8));   // junta do degrau direito
-    // bordas do piso principal (por onde ele vai ser comido)
+    cracks.push(mk(1468, 566, 1274, 578, 8));
     cracks.push(mk(206, 652, 250, 688, 5));
     cracks.push(mk(206, 688, 262, 652, 5));
     cracks.push(mk(1266, 652, 1222, 688, 5));
     cracks.push(mk(1266, 688, 1210, 652, 5));
-    // [v12] A FACE DO PISO (a laje do palco) rachando no comprimento —
-    // o chão que o mago conhece se abrindo em falhas horizontais
     cracks.push(mk(216, 653, 430, 654, 8));
     cracks.push(mk(440, 655, 640, 652, 7));
     cracks.push(mk(836, 653, 1050, 655, 8));
     cracks.push(mk(1060, 652, 1258, 654, 7));
-    // [v12] diagonais nas pontas: a laja se descolando da massa
     cracks.push(mk(208, 660, 300, 688, 6));
     cracks.push(mk(1264, 662, 1166, 688, 6));
-    // [v12] trincos VERTICAIS na frente da parede (fiadas cedendo)
     cracks.push(mk(330, 660, 322, 688, 4));
     cracks.push(mk(560, 659, 572, 688, 4));
     cracks.push(mk(905, 660, 895, 688, 4));
     cracks.push(mk(1140, 659, 1152, 688, 4));
-    // [v12] e as que CONVERGEM no pedacinho do meio — o palco final do mago
     cracks.push(mk(642, 688, 700, 661, 5));
     cracks.push(mk(830, 688, 764, 661, 5));
     return cracks;
 };
 
-// [v12] LINHA DE FALHA: o piso RACHA logo adiante da frente de colapso —
-// a trinca corre NA FRENTE da mordida (o chão abrindo antes de se soltar)
 Game.prototype._finaleFaultCrack = function (g, x, yTop, yBot) {
     let cx0 = x + (Math.random() - 0.5) * 6;
     let cy0 = yTop;
@@ -13654,15 +14180,12 @@ Game.prototype._finaleFaultCrack = function (g, x, yTop, yBot) {
     for (let s = 0; s < segs; s++) {
         const nx = cx0 + (Math.random() - 0.5) * 9;
         const ny = cy0 + (yBot - yTop) / segs * (0.7 + Math.random() * 0.6);
-        // vazamento arcano: a luz do VAZIO por baixo do mundo passa na fenda
         g.strokeStyle = 'rgba(150,95,255,0.30)';
         g.lineWidth = 6.5;
         g.beginPath(); g.moveTo(cx0, cy0); g.lineTo(nx, ny); g.stroke();
-        // núcleo escuro da trinca
         g.strokeStyle = 'rgba(3,1,8,0.9)';
         g.lineWidth = 2.1;
         g.beginPath(); g.moveTo(cx0, cy0); g.lineTo(nx, ny); g.stroke();
-        // filete de luz do abismo no fundo da trinca
         g.strokeStyle = 'rgba(190,130,255,0.35)';
         g.lineWidth = 1.3;
         g.beginPath(); g.moveTo(cx0, cy0); g.lineTo(nx, ny); g.stroke();
@@ -13672,26 +14195,13 @@ Game.prototype._finaleFaultCrack = function (g, x, yTop, yBot) {
     g.restore();
 };
 
-// [v12] A PLATAFORMA MORRE EM CENA:
-//   (1) RACHADURAS crescem (agora com VAZAMENTO ARCANO — a luz do vazio por
-//       baixo do mundo passa pelas fendas — e lascas pulando do chão)
-//   (2) TORRES e DEGRAUS despedaçam em CÉLULAS DE ALVENARIA (fiadas de
-//       tijolo, borda dentada) — cada célula vira um pedaço de PIXELS reais
-//   (3) o PISO: a LINHA DE FALHA racha adiante da frente de colapso (o chão
-//       abrindo ANTES de se soltar), a LAJOTA do topo solta primeiro e o
-//       corpo desce em fiadas — até sobrar só o pedacinho do meio
 Game.prototype._finaleEatPlatform = function (dt, k, now) {
     const f = this.finale;
     const g = this.terrainCanvas.getContext('2d');
     const cx = this.width / 2, cy = this.height / 2;
 
-    // ---- 0) [v13] as células na fila desmoronam POUCO A POUCO (sempre) ----
-    // A frente de devoração AVANÇA rápido, mas a FILEIRA de células sai
-    // atrasada, umas poucas por tick: o que se VÊ é o muro rachando e
-    // cedindo progressivamente, não a platibanda evaporando
     this._finaleProcessCells(cx, cy, now);
 
-    // ---- 1) RACHADURAS crescendo (0 -> 30% da fase) ----
     if (k < 0.30) {
         const ck = k / 0.30;
         if (!f.crackTotal) {
@@ -13706,16 +14216,12 @@ Game.prototype._finaleEatPlatform = function (dt, k, now) {
                 if (c.drawn < c.pts.length - 1) {
                     const a = c.pts[c.drawn], b2 = c.pts[c.drawn + 1];
                     g.save();
-                    // [v12] VAZAMENTO ARCANO: a luz do vazio escapa na fenda
-                    // (alta o bastante pra LER como luz de abismo, não mancha)
                     g.strokeStyle = 'rgba(150,95,255,0.30)';
                     g.lineWidth = 6;
                     g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b2[0], b2[1]); g.stroke();
-                    // núcleo da rachadura
                     g.strokeStyle = 'rgba(3,1,8,0.88)';
                     g.lineWidth = 2.4;
                     g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b2[0], b2[1]); g.stroke();
-                    // filete de luz NO FUNDO da fenda (o abismo olhando de volta)
                     g.strokeStyle = 'rgba(185,125,255,0.32)';
                     g.lineWidth = 1.4;
                     g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b2[0], b2[1]); g.stroke();
@@ -13731,7 +14237,6 @@ Game.prototype._finaleEatPlatform = function (dt, k, now) {
             }
             if (!advanced) break;
         }
-        // [v12] LASCAS pulando do chão (pedrinha estalando fora da fenda)
         if (Math.random() < 0.5 && this.particles.length < this.particleCap) {
             const c = f.cracks[Math.floor(Math.random() * f.cracks.length)];
             const pt = c.pts[Math.min(c.pts.length - 1, c.drawn)];
@@ -13742,7 +14247,6 @@ Game.prototype._finaleEatPlatform = function (dt, k, now) {
             pr.vy = -0.6 - Math.random() * 1.2;
             this.particles.push(pr);
         }
-        // poeira dos bolsões + som de pedra cedendo
         if (Math.random() < 0.3 && this.particles.length < this.particleCap) {
             const c = f.cracks[Math.floor(Math.random() * f.cracks.length)];
             const pt = c.pts[Math.min(c.pts.length - 1, c.drawn)];
@@ -13754,10 +14258,6 @@ Game.prototype._finaleEatPlatform = function (dt, k, now) {
         return;
     }
 
-    // ---- 2) TORRES + DEGRAUS (30% -> 62%): a frente avança e as CÉLULAS
-    //         entram na fila (o desmoronamento sai aos poucos, célula a
-    //         célula, de cima pra baixo em cada tira) ----
-    // ---- 3) PISO comido das pontas até o pedacinho (62% -> 100%) ----
     const towersK = Math.max(0, Math.min(1, (k - 0.30) / 0.32));
     const floorK = Math.max(0, Math.min(1, (k - 0.62) / 0.38));
 
@@ -13767,26 +14267,25 @@ Game.prototype._finaleEatPlatform = function (dt, k, now) {
         let guard = 0;
         while (f.leftFront < targetL && guard++ < 10 && f.pending.length < 140) {
             const w = 20 + Math.random() * 26;
-            let ry = 474 + Math.random() * 5;
-            while (ry < 700) {
-                const rh = Math.min(26 + Math.random() * 16, 702 - ry);
-                f.pending.push({ x: f.leftFront + (ry % 2 ? Math.random() * 4 : 0), y: ry, w: w, h: rh, side: 'L', floor: false });
-                ry += rh + 1;
+            let ry = 460; // pega cristais, relva e capitéis das torres sem deixar nada
+            while (ry < 704) {
+                const rh = Math.min(26 + Math.random() * 16, 706 - ry);
+                f.pending.push({ x: f.leftFront, y: ry, w: w, h: rh + 2, side: 'L', floor: false });
+                ry += rh;
             }
             f.leftFront += w;
         }
         guard = 0;
         while (f.rightFront > targetR && guard++ < 10 && f.pending.length < 140) {
             const w = 20 + Math.random() * 26;
-            let ry = 474 + Math.random() * 5;
-            while (ry < 700) {
-                const rh = Math.min(26 + Math.random() * 16, 702 - ry);
-                f.pending.push({ x: f.rightFront - w - (ry % 2 ? Math.random() * 4 : 0), y: ry, w: w, h: rh, side: 'R', floor: false });
-                ry += rh + 1;
+            let ry = 460;
+            while (ry < 704) {
+                const rh = Math.min(26 + Math.random() * 16, 706 - ry);
+                f.pending.push({ x: f.rightFront - w, y: ry, w: w, h: rh + 2, side: 'R', floor: false });
+                ry += rh;
             }
             f.rightFront -= w;
         }
-        // poeira nas frentes de colapso
         if (Math.random() < 0.5 && this.particles.length < this.particleCap) {
             const sideL = Math.random() < 0.5;
             const px2 = sideL ? f.leftFront : f.rightFront;
@@ -13798,21 +14297,19 @@ Game.prototype._finaleEatPlatform = function (dt, k, now) {
     }
 
     if (floorK > 0) {
-        const targetL = 200 + 490 * floorK;   // 200 -> 690
-        const targetR = 1272 - 490 * floorK;  // 1272 -> 782
+        const targetL = 200 + 490 * floorK;
+        const targetR = 1272 - 490 * floorK;
         let guard = 0;
         while (f.leftFront < targetL && guard++ < 8 && f.pending.length < 140) {
             const w = 22 + Math.random() * 28;
-            // o chão RACHA primeiro: linha de falha À FRENTE do colapso
             this._finaleFaultCrack(g, f.leftFront + w + Math.random() * 8, 646, 690);
-            // 1) a LAJOTA do topo (a face do palco) solta PRIMEIRO (célula própria)
-            f.pending.push({ x: f.leftFront, y: 644, w: w, h: 14, side: 'L', floor: true });
-            // 2) o corpo do piso desce em fiadas (células na fila)
+            // cobre altar central, cristais e topo do piso (626 -> 660)
+            f.pending.push({ x: f.leftFront, y: 626, w: w, h: 34, side: 'L', floor: true });
             let ry = 658;
-            while (ry < 702) {
-                const rh = Math.min(22 + Math.random() * 12, 704 - ry);
-                f.pending.push({ x: f.leftFront, y: ry, w: w, h: rh, side: 'L', floor: true });
-                ry += rh + 1;
+            while (ry < 704) {
+                const rh = Math.min(22 + Math.random() * 12, 706 - ry);
+                f.pending.push({ x: f.leftFront, y: ry, w: w, h: rh + 2, side: 'L', floor: true });
+                ry += rh;
             }
             f.leftFront += w;
         }
@@ -13820,16 +14317,15 @@ Game.prototype._finaleEatPlatform = function (dt, k, now) {
         while (f.rightFront > targetR && guard++ < 8 && f.pending.length < 140) {
             const w = 22 + Math.random() * 28;
             this._finaleFaultCrack(g, f.rightFront - w - Math.random() * 8, 646, 690);
-            f.pending.push({ x: f.rightFront - w, y: 644, w: w, h: 14, side: 'R', floor: true });
+            f.pending.push({ x: f.rightFront - w, y: 626, w: w, h: 34, side: 'R', floor: true });
             let ry = 658;
-            while (ry < 702) {
-                const rh = Math.min(22 + Math.random() * 12, 704 - ry);
-                f.pending.push({ x: f.rightFront - w, y: ry, w: w, h: rh, side: 'R', floor: true });
-                ry += rh + 1;
+            while (ry < 704) {
+                const rh = Math.min(22 + Math.random() * 12, 706 - ry);
+                f.pending.push({ x: f.rightFront - w, y: ry, w: w, h: rh + 2, side: 'R', floor: true });
+                ry += rh;
             }
             f.rightFront -= w;
         }
-        // poeira rasteira nas frentes do piso
         if (Math.random() < 0.6 && this.particles.length < this.particleCap) {
             const sideL = Math.random() < 0.5;
             const px2 = sideL ? f.leftFront : f.rightFront;
@@ -13843,54 +14339,49 @@ Game.prototype._finaleEatPlatform = function (dt, k, now) {
     if (now - f.lastBoomAt > 3200) { f.lastBoomAt = now; audioManager.playSfx('bg_boom'); }
 };
 
-// [v12] o ÚLTIMO PEDAÇO de chão é engolido JUNTO com o mago (é aqui que a
-// risada começa): a lajota solta, as fiadas cedem uma a uma e o pedacinho
-// some em mordidas de tijolo enquanto o mago espirala
 Game.prototype._finaleEatLastPiece = function (k) {
     const f = this.finale;
     if (f.lastPieceDone) return;
     const g = this.terrainCanvas.getContext('2d');
     const cx = this.width / 2, cy = this.height / 2;
     const now = Date.now();
-    // [v13] o pedacinho final morre na FILA DE CÉLULAS também: mordida a
-    // mordida, nas barbas do mago, enquanto ele espirala pro abismo
     this._finaleProcessCells(cx, cy, now);
-    const targetL = 690 + 92 * k;
-    const targetR = 782 - 92 * k;
+    const eatK = Math.min(1, k / 0.24);
+    const targetL = 690 + 50 * eatK;
+    const targetR = 782 - 50 * eatK;
     let guard = 0;
-    while (f.leftFront < targetL && guard++ < 8 && f.pending.length < 120) {
-        const w = 14 + Math.random() * 16;
-        this._finaleFaultCrack(g, f.leftFront + w + Math.random() * 6, 646, 690);
-        f.pending.push({ x: f.leftFront, y: 644, w: w, h: 14, side: 'L', floor: true });
+    while (f.leftFront < targetL && guard++ < 10 && f.pending.length < 140) {
+        const w = 14 + Math.random() * 14;
+        this._finaleFaultCrack(g, f.leftFront + w + Math.random() * 4, 646, 690);
+        f.pending.push({ x: f.leftFront, y: 626, w: w, h: 34, side: 'L', floor: true });
         let ry = 658;
-        while (ry < 702) {
-            const rh = Math.min(18 + Math.random() * 9, 704 - ry);
-            f.pending.push({ x: f.leftFront, y: ry, w: w, h: rh, side: 'L', floor: true });
-            ry += rh + 1;
+        while (ry < 704) {
+            const rh = Math.min(18 + Math.random() * 9, 706 - ry);
+            f.pending.push({ x: f.leftFront, y: ry, w: w, h: rh + 2, side: 'L', floor: true });
+            ry += rh;
         }
         f.leftFront += w;
     }
     guard = 0;
-    while (f.rightFront > targetR && guard++ < 8 && f.pending.length < 120) {
-        const w = 14 + Math.random() * 16;
-        this._finaleFaultCrack(g, f.rightFront - w - Math.random() * 6, 646, 690);
-        f.pending.push({ x: f.rightFront - w, y: 644, w: w, h: 14, side: 'R', floor: true });
+    while (f.rightFront > targetR && guard++ < 10 && f.pending.length < 140) {
+        const w = 14 + Math.random() * 14;
+        this._finaleFaultCrack(g, f.rightFront - w - Math.random() * 4, 646, 690);
+        f.pending.push({ x: f.rightFront - w, y: 626, w: w, h: 34, side: 'R', floor: true });
         let ry = 658;
-        while (ry < 702) {
-            const rh = Math.min(18 + Math.random() * 9, 704 - ry);
-            f.pending.push({ x: f.rightFront - w, y: ry, w: w, h: rh, side: 'R', floor: true });
-            ry += rh + 1;
+        while (ry < 704) {
+            const rh = Math.min(18 + Math.random() * 9, 706 - ry);
+            f.pending.push({ x: f.rightFront - w, y: ry, w: w, h: rh + 2, side: 'R', floor: true });
+            ry += rh;
         }
         f.rightFront -= w;
     }
-    if (k >= 1) {
-        // o último chão: esvazia a fila NA HORA (o mundo acabou AGORA)
+    if (eatK >= 0.96) {
         while (f.pending.length) this._finaleCellBite(f.pending.shift(), cx, cy);
         f.lastPieceDone = true;
+        g.clearRect(0, 0, this.terrainCanvas.width, this.terrainCanvas.height);
     }
 };
 
-// estrelas distantes sendo SUGADAS pro buraco negro (riscos rápidos)
 Game.prototype._finaleSpawnStreak = function (now) {
     const f = this.finale;
     if (now - f.lastStreakAt < 110 || f.streaks.length > 26) return;
@@ -13909,9 +14400,6 @@ Game.prototype._finaleSpawnStreak = function (now) {
     });
 };
 
-// ===== [v11] DESENHO do fim do mundo — só o que fica POR CIMA do mundo =====
-// (o buraco negro é o DO FUNDO, gigante e central; nada de círculo fechando
-// no mago — o mundo inteiro é engolido por ele)
 Game.prototype.drawFinale = function (g) {
     const f = this.finale;
     if (!f) return;
@@ -13919,12 +14407,10 @@ Game.prototype.drawFinale = function (g) {
     const ph = this._finalePhase(e);
     const p = this.player;
 
-    // ===== [v13] fumaça de demolição (embaixo dos destroços, por cima do mundo) =====
     if (f.puffs.length) {
-        const nowPf = Date.now();
         for (const pf of f.puffs) {
             const kL = pf.life / pf.maxLife;
-            const al = Math.sin(Math.min(1, Math.max(0, kL)) * Math.PI) * 0.34 * pf.a0; // nasce, vive, morre
+            const al = Math.sin(Math.min(1, Math.max(0, kL)) * Math.PI) * 0.34 * pf.a0;
             if (al <= 0.01) continue;
             g.save();
             g.globalAlpha = al;
@@ -13933,64 +14419,44 @@ Game.prototype.drawFinale = function (g) {
         }
     }
 
-    // ===== destroços de mundo voando em espiral pro buraco =====
+    // ===== destroços de mundo em espaguetificação radial + aquecimento de acreção =====
     if (ph >= 1 && ph <= 4) {
         const ccx = this.width / 2, ccy = this.height / 2;
-        // [v13] o R real do buraco AGORA: quanto maior o horizonte na tela,
-        // mais da tela está dentro da maré — os pedaços esticam de verdade
         const bhR = 102 * (2 + (f.bhGrow || 0));
         const nowD = Date.now();
         for (const d of f.debris) {
             const dx = ccx - d.x, dy = ccy - d.y;
             const dd = Math.hypot(dx, dy) || 1;
-            const k = Math.min(1, d.life / 700);
-            // [v15] PEDRA PRESA RANGE, NÃO CONGELA: durante o delay o pedaço
-            // ainda está "grudado" na construção — ele TREME no lugar (o
-            // estalo acumulando) e só então arranca. Antes: pedaço PARADO
-            // no ar onde o prédio acabou de ser apagado = o fantasma da
-            // construção que o chefão viu. (não mexe na física — só no draw)
-            let jx = 0, jy = 0;
-            if (d.delay > 0) {
-                jx = (Math.random() - 0.5) * 2.4;
-                jy = (Math.random() - 0.5) * 2.4;
-            }
-            // [v15] DISTORÇÃO DE VERDADE perto da singularidade: esticão de
-            // maré até 3.4x + TORÇÃO senoidal engelhotando no eixo da queda
-            const warp = Math.max(0, 1 - dd / (bhR * 0.9));
-            const stretch = Math.min(3.4, 1 + warp * warp * 3.0);
-            const shear = Math.sin(nowD * 0.02 + d.rot * 7 + dd * 0.03) * 0.42 * warp * warp;
+            const k = Math.min(1, d.life / 480);
+            const warp = Math.max(0, 1 - dd / (bhR * 1.18));
+            const stretch = Math.min(3.2, 1 + warp * warp * 2.3);
+            const nearScale = dd < bhR * 1.16 ? Math.max(0.14, (dd - bhR * 0.99) / (bhR * 0.17)) : 1;
+            const ang = Math.atan2(dy, dx);
             g.save();
             g.globalAlpha = k;
             if (d.kind === 'snap' && (d.cv || d.snap)) {
-                // [v13] RASTRO do pedanço: a posição anterior dele fica um
-                // instante no ar (motion blur de corpo rígido — vende velocidade)
                 const spd = Math.hypot(d.x - (d.px != null ? d.px : d.x), d.y - (d.py != null ? d.py : d.y));
-                if (spd > 2.4 && dd > bhR * 0.7) {
+                if (spd > 2.0 && dd > bhR * 0.8) {
                     g.save();
                     g.globalAlpha = k * 0.16;
                     g.translate(d.px, d.py);
                     g.rotate(d.rot);
+                    g.scale(nearScale, nearScale);
                     if (d.cv) g.drawImage(d.cv, -d.sw / 2, -d.sh / 2, d.sw, d.sh);
                     else g.drawImage(d.snap, d.sxi, d.syi, d.sw, d.sh, -d.sw / 2, -d.sh / 2, d.sw, d.sh);
                     g.restore();
                 }
-                // [v14] PEDANÇO DE MUNDO: o recorte DENTADO pré-renderizado
-                // (pixels de verdade + luar + quinas + volume), esticado no
-                // eixo da maré perto do horizonte
-                const ang = Math.atan2(ccy - d.y, ccx - d.x);
-                g.translate(d.x + jx, d.y + jy);
+                g.translate(d.x, d.y);
                 g.rotate(ang);
-                g.scale(stretch, 1 / Math.sqrt(stretch));
+                g.scale(stretch * nearScale, (1 / Math.sqrt(stretch)) * nearScale);
                 g.rotate(-ang + d.rot);
-                g.transform(1, shear * 0.6, shear, 1, 0, 0); // [v15] a torção da maré
                 if (d.cv) g.drawImage(d.cv, -d.sw / 2, -d.sh / 2, d.sw, d.sh);
                 else g.drawImage(d.snap, d.sxi, d.syi, d.sw, d.sh, -d.sw / 2, -d.sh / 2, d.sw, d.sh);
             } else if (d.kind === 'glass') {
-                // [v13] CACO DE VIDRO: lasca fina com glint piscando
-                g.translate(d.x + jx, d.y + jy);
-                g.rotate(d.rot);
-                g.scale(stretch * 0.8, 1);
-                g.transform(1, shear * 0.5, shear * 0.5, 1, 0, 0); // [v15] torção
+                g.translate(d.x, d.y);
+                g.rotate(ang);
+                g.scale(stretch * nearScale, nearScale);
+                g.rotate(-ang + d.rot);
                 g.fillStyle = d.color;
                 g.beginPath();
                 g.moveTo(-d.w * 0.5, 0);
@@ -14006,12 +14472,10 @@ Game.prototype.drawFinale = function (g) {
                     g.fillRect(-d.w * 0.5, -0.5, d.w, 1);
                 }
             } else {
-                // TIJOLO DE ALVENARIA: 3 faces (luz/body/sombra) + bisel
-                // + fiada de argamassa no meio ([v13] lê como tijolo de longe)
-                g.translate(d.x + jx, d.y + jy);
-                g.rotate(d.rot);
-                g.scale(stretch, 1 / Math.sqrt(stretch));
-                g.transform(1, shear * 0.6, shear, 1, 0, 0); // [v15] torção da maré
+                g.translate(d.x, d.y);
+                g.rotate(ang);
+                g.scale(stretch * nearScale, (1 / Math.sqrt(stretch)) * nearScale);
+                g.rotate(-ang + d.rot);
                 const bh2 = Math.max(0.8, d.h * 0.16);
                 g.fillStyle = d.cTop || d.color;
                 g.fillRect(-d.w / 2, -d.h / 2, d.w, d.h * 0.4);
@@ -14030,32 +14494,17 @@ Game.prototype.drawFinale = function (g) {
                     g.fillRect(-d.w / 2 + 1, -d.h / 2 + 1, Math.max(1.5, d.w * 0.3), Math.max(1, d.h * 0.4));
                 }
             }
-            if (d.hot) {
-                // brasa do tijolo: esfria junto com o horizonte de eventos (na
-                // singularidade, com o disco morto, nada mais brilha)
-                const dA = (f.bhDiskAlpha != null) ? f.bhDiskAlpha : 1;
-                if (dA > 0.02) {
-                    g.globalCompositeOperation = 'lighter';
-                    g.globalAlpha = k * 0.5 * dA;
-                    g.fillStyle = '#ff9a4e';
-                    g.fillRect(-d.w / 2 - 1, -d.h / 2 - 1, d.w + 2, d.h + 2);
-                }
-            } else if (dd < bhR * 0.8) {
-                // AQUECIMENTO DE MARÉ: perto do horizonte a própria
-                // tração esquenta a pedra — um brilho violeta sutil cresce
-                // ([v15] alcance maior: a fornalha acompanha o horizonte gigante)
-                const dA = (f.bhDiskAlpha != null) ? f.bhDiskAlpha : 1;
-                const heat = (1 - dd / (bhR * 0.8)) * 0.36 * dA;
-                if (heat > 0.02) {
-                    g.globalCompositeOperation = 'lighter';
-                    g.globalAlpha = k * heat;
-                    g.fillStyle = '#a06bff';
-                    g.fillRect(-d.w / 2 - 2, -d.h / 2 - 2, d.w + 4, d.h + 4);
-                }
+            const dA = (f.bhDiskAlpha != null) ? f.bhDiskAlpha : 1;
+            const heatProx = Math.max(0, 1 - dd / (bhR * 1.48));
+            if ((d.hot || heatProx > 0.04) && dA > 0.02) {
+                g.globalCompositeOperation = 'lighter';
+                const glowA = Math.min(0.75, (d.hot ? 0.38 : 0) + heatProx * 0.56) * dA;
+                g.globalAlpha = k * glowA;
+                g.fillStyle = heatProx > 0.65 ? '#ffe2a8' : (heatProx > 0.32 ? '#ff9a4e' : '#b870ff');
+                g.fillRect(-d.w / 2 - 1.5, -d.h / 2 - 1.5, d.w + 3, d.h + 3);
             }
             g.restore();
         }
-        // estrelas sugadas (riscos)
         for (const s of f.streaks) {
             const k = Math.max(0, s.life / s.max);
             g.save();
@@ -14070,21 +14519,21 @@ Game.prototype.drawFinale = function (g) {
         }
     }
 
-    // ===== [v13] CLARÕES DE ALIMENTAÇÃO: matéria cruzando o horizonte =====
+    // ===== CLARÕES DE ALIMENTAÇÃO: matéria cruzando o horizonte =====
     if (f.feeds.length && ph >= 1) {
         g.save();
         g.globalCompositeOperation = 'lighter';
         for (const fd of f.feeds) {
-            const k = 1 - (e - fd.t0) / 380;
+            const k = 1 - (e - fd.t0) / 420;
             if (k <= 0) continue;
             g.globalAlpha = k * 0.85;
-            const rr = 3 + (1 - k) * (fd.big ? 30 : 16);
-            g.strokeStyle = fd.big ? 'rgba(220,190,255,0.9)' : 'rgba(190,160,255,0.7)';
-            g.lineWidth = 1.6 + k * 1.4;
+            const rr = 3 + (1 - k) * (fd.big ? 32 : 18);
+            g.strokeStyle = fd.big ? 'rgba(255,212,150,0.9)' : 'rgba(204,164,255,0.75)';
+            g.lineWidth = 1.6 + k * 1.6;
             g.beginPath(); g.arc(fd.x, fd.y, rr, 0, Math.PI * 2); g.stroke();
             g.globalAlpha = k;
-            g.fillStyle = '#f2e6ff';
-            const cs = fd.big ? 3.2 : 2;
+            g.fillStyle = '#fff5e8';
+            const cs = fd.big ? 3.5 : 2.2;
             g.fillRect(fd.x - cs / 2, fd.y - cs / 2, cs, cs);
         }
         g.restore();
