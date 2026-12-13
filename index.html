@@ -32,6 +32,7 @@
             width: 100vw;
             height: 100vh;
             height: 100dvh;
+            overflow: hidden;
             overscroll-behavior: none;
             display: flex;
             justify-content: center;
@@ -301,15 +302,29 @@
         .flag-btn.active { opacity: 1; transform: scale(1.1); border-color: white;}
         .flag-btn:hover { opacity: 0.8; }
         
-        /* Laser UI & Teleport UI */
+        /* Laser UI, Teleport UI, Dash UI, Cervical UI & Oni UI */
+        #active-skills-hud {
+            position: absolute; top: 20px; left: 226px; display: flex; align-items: center; gap: 5px; pointer-events: none; z-index: 100;
+        }
+        #laser-ui, #teleport-ui, #dash-ui, #cervical-ui, #oni-ui {
+            display: none; position: relative; width: 40px; height: 40px; align-items: center; justify-content: center; flex-direction: column; border-radius: 5px; flex-shrink: 0;
+        }
         #laser-ui {
-            display: none; position: absolute; top: 20px; left: 240px; width: 45px; height: 45px; border: 2px solid red; background: rgba(255,0,0,0.2); cursor: pointer; align-items: center; justify-content: center; flex-direction: column; border-radius: 5px; pointer-events: auto; z-index: 100;
+            border: 2px solid red; background: rgba(255,0,0,0.2); cursor: pointer; pointer-events: auto;
         }
         #teleport-ui {
-            display: none; position: absolute; top: 20px; left: 295px; width: 45px; height: 45px; border: 2px solid cyan; background: rgba(0,255,255,0.2); cursor: pointer; align-items: center; justify-content: center; flex-direction: column; border-radius: 5px; pointer-events: auto; z-index: 100;
+            border: 2px solid cyan; background: rgba(0,255,255,0.2); cursor: pointer; pointer-events: auto;
         }
         #dash-ui {
-            display: none; position: absolute; top: 20px; left: 350px; width: 45px; height: 45px; border: 2px solid #00e5ff; background: rgba(0,229,255,0.15); cursor: default; align-items: center; justify-content: center; flex-direction: column; border-radius: 5px; pointer-events: none; z-index: 100;
+            border: 2px solid #00e5ff; background: rgba(0,229,255,0.15); cursor: default; pointer-events: none;
+        }
+        #cervical-ui {
+            border: 2px solid #ff2e63; background: rgba(255,46,99,0.18); cursor: pointer; pointer-events: auto;
+            box-shadow: 0 0 12px rgba(255,46,99,0.25);
+        }
+        #oni-ui {
+            border: 2px solid #ff7a33; background: rgba(255,100,40,0.18); cursor: pointer; pointer-events: auto;
+            box-shadow: 0 0 12px rgba(255,100,40,0.25);
         }
         #teleport-fade {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: white; opacity: 0; pointer-events: none; transition: opacity 0.7s ease; z-index: 9999; display: none;
@@ -362,9 +377,136 @@
         .meta-lvl { font-size: 8px; color: #4da6ff; }
         .meta-buy button { padding: 8px 12px; font-size: 9px; margin: 0; }
         .meta-buy { margin-left: auto; flex-shrink: 0; }
-        #game-over-menu p { font-size: clamp(9px, 1.6vw, 11px); margin: 5px 0; }
-        #go-perks { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: min(700px, 92vw); margin: 12px 0; }
-        #go-perks span { border: 1px solid #4da6ff; color: #4da6ff; font-size: 8px; padding: 4px 7px; border-radius: 3px; }
+        /* Owned Perk Level Indicator + Blinking Gold Tier Value */
+        .perk-owned-badge {
+            display: inline-block;
+            margin: 2px auto 0;
+            padding: 3px 8px;
+            font-family: var(--f-disp);
+            font-size: 8px;
+            font-weight: 700;
+            letter-spacing: 1.2px;
+            color: #ffd700;
+            border: 1px solid rgba(255,215,0,0.62);
+            background: rgba(255,215,0,0.12);
+            animation: perkOwnedBlink 1.05s ease-in-out infinite;
+        }
+        .perk-owned-val {
+            color: #ffd700;
+            font-weight: 700;
+            text-shadow: 0 0 8px rgba(255,215,0,0.9);
+            animation: perkOwnedBlink 1.05s ease-in-out infinite;
+        }
+        @keyframes perkOwnedBlink {
+            0%, 100% { color: #ffd700; text-shadow: 0 0 9px rgba(255,215,0,0.95); opacity: 1; }
+            50% { color: #fff3b0; text-shadow: 0 0 2px rgba(255,215,0,0.25); opacity: 0.42; }
+        }
+
+        /* Game Over Scorecard */
+        #game-over-menu { overflow-y: auto; padding: 18px 14px; }
+        .go-panel {
+            width: min(820px, 95vw);
+            background: radial-gradient(ellipse at top center, rgba(64,10,18,0.42) 0%, rgba(7,7,11,0.96) 58%, rgba(4,4,8,0.98) 100%);
+            border: 1.5px solid rgba(255,75,95,0.42);
+            box-shadow: 0 24px 60px rgba(0,0,0,0.85), inset 0 0 38px rgba(180,20,40,0.12);
+            clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+            padding: clamp(16px, 3vw, 28px) clamp(14px, 3vw, 28px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            margin: auto;
+        }
+        .go-header { text-align: center; width: 100%; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 12px; }
+        .go-header h1 {
+            margin: 0 0 6px 0;
+            font-size: clamp(20px, 4.4vw, 36px);
+            color: #ff3b56 !important;
+            text-shadow: 0 0 22px rgba(255,40,70,0.55), 0 3px 0 rgba(0,0,0,0.9);
+            letter-spacing: 4px;
+        }
+        .go-kicker {
+            font-family: var(--f-body);
+            font-size: clamp(9px, 1.4vw, 11px);
+            color: #9e96ab;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+        .go-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px;
+            width: 100%;
+        }
+        .go-stat-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.10);
+            clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+            padding: 10px 8px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .go-stat-card.accent-gold { border-color: rgba(255,215,0,0.34); background: rgba(255,215,0,0.05); }
+        .go-stat-card.accent-blue { border-color: rgba(77,166,255,0.34); background: rgba(77,166,255,0.05); }
+        .go-stat-lbl {
+            font-family: var(--f-body);
+            font-size: 9px;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: #8b8599;
+        }
+        .go-stat-val {
+            font-family: var(--f-disp);
+            font-variant-numeric: tabular-nums;
+            font-weight: 700;
+            font-size: clamp(13px, 2vw, 18px);
+            color: #ffffff;
+        }
+        .go-stat-card.accent-gold .go-stat-val { color: #ffd700; }
+        .go-stat-card.accent-blue .go-stat-val { color: #7cc4ff; }
+        .go-section-label {
+            font-family: var(--f-body);
+            font-size: 9px;
+            letter-spacing: 2.5px;
+            text-transform: uppercase;
+            color: #7d768c;
+            margin-top: 2px;
+        }
+        #go-perks { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; margin: 0; max-height: 92px; overflow-y: auto; padding: 2px; }
+        #go-perks span {
+            font-family: var(--f-body);
+            font-weight: 600;
+            border: 1px solid rgba(77,166,255,0.45);
+            background: rgba(77,166,255,0.08);
+            color: #b8dcff;
+            font-size: 10px;
+            padding: 4px 9px;
+            clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+        }
+        #go-perks span.go-perk-pact {
+            border-color: rgba(255,70,100,0.65);
+            background: rgba(255,40,75,0.12);
+            color: #ff98aa;
+        }
+        #go-perks span.go-perk-rare {
+            border-color: rgba(255,215,0,0.6);
+            background: rgba(255,215,0,0.1);
+            color: #ffe27a;
+        }
+        .go-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 4px; width: 100%; }
+        #btn-replay {
+            background: #b8142c;
+            box-shadow: inset 0 0 0 1.5px rgba(255,150,165,0.9);
+            color: #fff;
+            padding: 12px 28px;
+        }
+        #btn-replay:hover { background: #fff; color: #000; }
+        @media (max-width: 680px) {
+            .go-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .go-stats-grid .go-stat-card:last-child { grid-column: 1 / -1; }
+        }
         .menu-btn-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 5px 0; }
         .menu-btn-row .btn { padding: clamp(9px, 1.6vh, 10px) clamp(14px, 2.4vw, 18px); font-size: clamp(10px, 1.8vw, 12px); margin: 0; min-width: 46px; min-height: 44px; }
 
@@ -524,7 +666,7 @@
         #pause-btn-ingame, #perk-list-btn, #stats-btn { font-family: var(--f-body); font-weight: 700; letter-spacing: 1px;
             clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
             border: none; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.7); background: #050505; }
-        #laser-ui, #teleport-ui, #dash-ui { border-radius: 0;
+        #laser-ui, #teleport-ui, #dash-ui, #cervical-ui, #oni-ui { border-radius: 0;
             clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
 
         /* ===== PAUSE / DESISTIR ===== */
@@ -854,9 +996,26 @@
         .char-select-container > .char-aura:nth-child(3) .char-card { animation-delay: 1.02s; }
 
         /* [v7] tela de fim de run: causa da morte + gráficos arcade */
-        #go-cause { color: #ff9d9d; font-size: clamp(9px, 1.6vw, 11px); margin: 4px 0; }
-        #go-chart { width: min(680px, 92vw); height: auto; margin: 8px 0 4px;
-            border: 1px solid #2c2c34; background: #050507; }
+        #go-cause {
+            color: #ffadb8;
+            font-family: var(--f-body);
+            font-weight: 600;
+            font-size: clamp(11px, 1.6vw, 13px);
+            letter-spacing: 0.8px;
+            margin: 0;
+            padding: 7px 16px;
+            background: rgba(255,40,70,0.12);
+            border: 1px solid rgba(255,70,95,0.32);
+            clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+            text-align: center;
+        }
+        #go-chart {
+            width: min(740px, 100%);
+            height: auto;
+            margin: 2px 0;
+            border: 1px solid rgba(255,255,255,0.10);
+            background: rgba(5,5,9,0.92);
+        }
 
         /* [v7] contador de almas dá um bump quando a alma CHEGA */
         #souls-text { display: inline-block; }
@@ -1023,19 +1182,38 @@
             <div id="phoenix-indicator" style="display:none; font-size:10px; color:#ffd700; margin-top:5px;">[PHOENIX]</div>
         </div>
         
-        <div id="laser-ui" onclick="if(game && game.player) game.player.activateLaser()">
-            <span style="color:red; font-size:16px;">⚡</span>
-            <span id="laser-cd" style="font-size:8px; margin-top:2px;">PRONTO</span>
-        </div>
-        
-        <div id="teleport-ui" onclick="if(game && game.player) game.player.activateTeleport()">
-            <span style="color:cyan; font-size:16px;">🌀</span>
-            <span id="teleport-cd" style="font-size:8px; margin-top:2px;">PRONTO</span>
-        </div>
-        
-        <div id="dash-ui">
-            <span style="color:#00e5ff; font-size:16px;">💨</span>
-            <span id="dash-cd" style="font-size:8px; margin-top:2px;">-</span>
+        <div id="active-skills-hud">
+            <div id="laser-ui" onclick="if(game && game.player) game.player.activateLaser()">
+                <span style="color:red; font-size:15px;">⚡</span>
+                <span id="laser-cd" style="font-size:7.5px; margin-top:2px;">PRONTO</span>
+            </div>
+            
+            <div id="teleport-ui" onclick="if(game && game.player) game.player.activateTeleport()">
+                <span style="color:cyan; font-size:15px;">🌀</span>
+                <span id="teleport-cd" style="font-size:7.5px; margin-top:2px;">PRONTO</span>
+            </div>
+            
+            <div id="dash-ui">
+                <span style="color:#00e5ff; font-size:15px;">💨</span>
+                <span id="dash-cd" style="font-size:7.5px; margin-top:2px;">-</span>
+            </div>
+
+            <div id="cervical-ui" onclick="if(game && game.player) game.player.activateCervical()" title="Redução Cervical (R)">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="7.5" stroke="#ff2e63" stroke-width="1.5" stroke-dasharray="3 2"/>
+                    <circle cx="12" cy="12" r="3" fill="#ff2e63" stroke="#ffd5df" stroke-width="1"/>
+                    <path d="M12 1V5M12 19V23M1 12H5M19 12H23" stroke="#ffd5df" stroke-width="1.4" stroke-linecap="round"/>
+                </svg>
+                <span id="cervical-cd" style="font-size:7.5px; margin-top:1px;">PRONTO</span>
+            </div>
+
+            <div id="oni-ui" onclick="if(game && game.player) game.player.activateOniBlade()" title="Lâmina do Oni (L / Botão do Meio)">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                    <path d="M4 18C9 17 15 12 19 4C20 11 16 18 8 20L4 18Z" fill="#ff7a33" stroke="#ffe4c4" stroke-width="1.3" stroke-linejoin="round"/>
+                    <path d="M5 17C10 15 15 11 18 5" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round"/>
+                </svg>
+                <span id="oni-cd" style="font-size:7.5px; margin-top:1px;">PRONTO</span>
+            </div>
         </div>
 
         <div id="stats-panel" class="hidden">
@@ -1102,7 +1280,7 @@
         <div class="char-select-container" id="char-selection"></div>
         <p class="menu-label">CAJADOS</p>
         <div class="char-select-container" id="staff-selection"></div>
-        <button class="btn btn-play" id="btn-play" onclick="audioManager.playWav('botton'); startGame()">JOGAR</button>
+        <button class="btn btn-play" id="btn-play" data-start="true" onclick="audioManager.playWav('botton'); startGame()">JOGAR</button>
         <div id="mobile-options" class="hidden">
             <label id="aim-toggle-row"><input type="checkbox" id="aim-toggle"> <span id="aim-toggle-txt">Joystick de Mira (mira manual)</span></label>
         </div>
@@ -1115,7 +1293,7 @@
             </button>
             <button class="btn" id="btn-howto" onclick="audioManager.playWav('botton'); toggleHowTo()" title="Como Jogar" aria-label="Como Jogar">?</button>
         </div>
-        <p id="controls-hint">A/D ou ← → p/ Mover, Espaço/↑ p/ Pular, Mouse p/ Mirar, F p/ Habilidade</p>
+        <p id="controls-hint">A/D ou ← → p/ Mover, Espaço/↑ p/ Pular, Mouse p/ Mirar, F / R / T / L (ou Scroll) p/ Habilidades</p>
         <p id="mobile-hint">Joystick p/ mover &bull; Botão p/ pular &bull; Mira automática</p>
         <div id="audio-hint">Clique para ativar o som</div>
     </div>
@@ -1209,16 +1387,42 @@
     </div>
 
     <div id="game-over-menu" class="menu-screen hidden">
-        <h1 id="game-over-title" style="color:red">VOCE MORREU</h1>
-        <p><span id="stats-wave">Ondas</span>: <span id="final-wave">0</span></p>
-        <p>⏱ <span id="go-lbl-time">Tempo</span>: <span id="go-time">0m 00s</span></p>
-        <p>💀 <span id="go-lbl-kills">Abates</span>: <span id="go-kills">0</span></p>
-        <p>⚔️ <span id="go-lbl-dmg">Dano causado</span>: <span id="go-damage">0</span></p>
-        <p><span id="stats-souls">Almas</span>: <span id="final-souls">0</span></p>
-        <p id="go-cause"></p>
-        <canvas id="go-chart" width="680" height="330"></canvas>
-        <div id="go-perks"></div>
-        <button class="btn" id="btn-menu" onclick="audioManager.playWav('botton'); returnToMenu()">MENU</button>
+        <div class="go-panel">
+            <div class="go-header">
+                <h1 id="game-over-title" style="color:#ff3b56">VOCÊ MORREU</h1>
+                <div class="go-kicker" id="go-subtitle">CRÔNICA DA QUEDA</div>
+            </div>
+            <p id="go-cause"></p>
+            <div class="go-stats-grid">
+                <div class="go-stat-card accent-gold">
+                    <span class="go-stat-lbl" id="stats-wave">Ondas</span>
+                    <span class="go-stat-val" id="final-wave">0</span>
+                </div>
+                <div class="go-stat-card">
+                    <span class="go-stat-lbl" id="go-lbl-time">Tempo</span>
+                    <span class="go-stat-val" id="go-time">0m 00s</span>
+                </div>
+                <div class="go-stat-card">
+                    <span class="go-stat-lbl" id="go-lbl-kills">Abates</span>
+                    <span class="go-stat-val" id="go-kills">0</span>
+                </div>
+                <div class="go-stat-card">
+                    <span class="go-stat-lbl" id="go-lbl-dmg">Dano causado</span>
+                    <span class="go-stat-val" id="go-damage">0</span>
+                </div>
+                <div class="go-stat-card accent-blue">
+                    <span class="go-stat-lbl" id="stats-souls">Almas</span>
+                    <span class="go-stat-val" id="final-souls">0</span>
+                </div>
+            </div>
+            <canvas id="go-chart" width="740" height="320"></canvas>
+            <div class="go-section-label" id="go-perks-title">PERKS E PACTOS DA RUN</div>
+            <div id="go-perks"></div>
+            <div class="go-actions">
+                <button class="btn" id="btn-replay" data-start="true" onclick="audioManager.playWav('botton'); replayFromGameOver()">JOGAR NOVAMENTE</button>
+                <button class="btn" id="btn-menu" onclick="audioManager.playWav('botton'); returnToMenu()">MENU</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -1236,6 +1440,34 @@ function distToSegmentSquared(p, v, w) {
     return (p.x - (v.x + t * (w.x - v.x)))**2 + (p.y - (v.y + t * (w.y - v.y)))**2;
 }
 function distToSegment(p, v, w) { return Math.sqrt(distToSegmentSquared(p, v, w)); }
+
+function isPointInsideBlocks(x, y, blocks) {
+    if (!blocks || !blocks.length) return false;
+    for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return true;
+    }
+    return false;
+}
+
+function getCooldownMult(player) {
+    const lvl = (player && player.perks && player.perks.temporalFrenzy) ? player.perks.temporalFrenzy : 0;
+    const table = [1, 0.85, 0.80, 0.75];
+    return table[Math.min(3, Math.max(0, lvl))] || 1;
+}
+
+function formatMultiTierCardDesc(desc, ownedLevel, maxLevel) {
+    if (!desc || !ownedLevel || ownedLevel <= 0 || ownedLevel >= maxLevel || maxLevel >= 99) return desc;
+    const idx = ownedLevel - 1;
+    let replaced = false;
+    return desc.replace(/(\d+(?:\.\d+)?%?)\s*(?:\/\s*\d+(?:\.\d+)?%?){1,4}/g, (match) => {
+        if (replaced) return match;
+        const parts = match.split('/').map(s => s.trim());
+        if (parts.length < 2 || idx >= parts.length) return match;
+        replaced = true;
+        return parts.map((part, i) => (i === idx ? `<span class="perk-owned-val">${part}</span>` : part)).join('/');
+    });
+}
 
 function getEnemyBaseDamage(wave) {
     if (wave <= 15) return 4 + Math.max(0, wave - 1) * 0.4;
@@ -1286,12 +1518,13 @@ function getMeteorIntensity(wave) {
 let currentLang = 'pt';
 const TEXTS = {
     pt: {
-        play: "JOGAR", controls: "A/D ou ← → p/ Mover, Espaço/↑ p/ Pular, Mouse p/ Mirar, F p/ Habilidade",
+        play: "JOGAR", controls: "A/D ou ← → p/ Mover, Espaço/↑ p/ Pular, Mouse p/ Mirar, F / R / T / L (ou Scroll) p/ Habilidades",
         mobileHint: "Joystick p/ mover • Botão p/ pular • Mira automática",
         waveComplete: "ONDA CONCLUÍDA!", choosePerk: "Escolha um perk para avançar",
         bossWave: "CHEFE", miniBoss: "MINI CHEFE", ready: "Você está pronto?", start: "COMEÇAR",
         paused: "PAUSADO", resume: "CONTINUAR", giveUp: "DESISTIR",
-        gameOver: "VOCÊ MORREU", waves: "Ondas", souls: "Almas", menu: "MENU",
+        gameOver: "VOCÊ MORREU", playAgain: "JOGAR NOVAMENTE", goSubtitle: "CRÔNICA DA QUEDA", goPerksTitle: "PERKS E PACTOS DA RUN",
+        waves: "Ondas", souls: "Almas", menu: "MENU", ownedLv: "JÁ POSSUI NÍVEL",
         perksTitle: "PERKS COLETADOS", close: "FECHAR", blocked: "BLOQUEADO",
         revived: "RENASCEU!", perks: "PERKS", shield: "[ESCUDO]", phoenix: "[FENIX]",
         acquired: "Adquirido", tier: "Nível",
@@ -1344,12 +1577,13 @@ const TEXTS = {
         wave10k: "WAVE 10.000"
     },
     en: {
-        play: "PLAY", controls: "A/D or ← → to Move, Space/↑ to Jump, Mouse to Aim, F for Skill",
+        play: "PLAY", controls: "A/D or ← → to Move, Space/↑ to Jump, Mouse to Aim, F / R / T / L (or Middle Click) for Skills",
         mobileHint: "Joystick to move • Button to jump • Auto aim",
         waveComplete: "WAVE COMPLETE!", choosePerk: "Choose a perk to advance",
         bossWave: "BOSS", miniBoss: "MINI BOSS", ready: "Are you sure?", start: "START",
         paused: "PAUSED", resume: "RESUME", giveUp: "GIVE UP",
-        gameOver: "YOU DIED", waves: "Waves", souls: "Souls", menu: "MENU",
+        gameOver: "YOU DIED", playAgain: "PLAY AGAIN", goSubtitle: "CHRONICLE OF THE FALL", goPerksTitle: "RUN PERKS & PACTS",
+        waves: "Waves", souls: "Souls", menu: "MENU", ownedLv: "OWNED: LV",
         perksTitle: "COLLECTED PERKS", close: "CLOSE", blocked: "BLOCKED",
         revived: "REVIVED!", perks: "PERKS", shield: "[SHIELD]", phoenix: "[PHOENIX]",
         acquired: "Acquired", tier: "Tier",
@@ -1424,6 +1658,9 @@ function setLanguage(lang) {
     const _vl = document.getElementById('vol-label'); if (_vl) _vl.innerText = t.volume;
     const _ht = document.getElementById('howto-title'); if (_ht) _ht.innerText = t.howto;
     document.getElementById('game-over-title').innerText = t.gameOver;
+    const _gs = document.getElementById('go-subtitle'); if (_gs) _gs.innerText = t.goSubtitle;
+    const _gp = document.getElementById('go-perks-title'); if (_gp) _gp.innerText = t.goPerksTitle;
+    const _br = document.getElementById('btn-replay'); if (_br) _br.innerText = t.playAgain;
     document.getElementById('stats-wave').innerText = t.waves;
     document.getElementById('stats-souls').innerText = t.souls;
     document.getElementById('btn-menu').innerText = t.menu;
@@ -1667,46 +1904,84 @@ const audioManager = {
             o.start(t0); o.stop(t0 + dur + 0.015);
         };
         
-        if (type === 'shoot') {
-            const staff = (typeof game !== 'undefined' && game && game.player) ? game.player.staffIndex : (window.selectedStaff || 1);
-            if (staff === 2) {
-                // Cajado Solar: pulso ígneo quente + sopro de chama
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(520 * pitch, now);
-                osc.frequency.exponentialRampToValueAtTime(140 * pitch, now + 0.13);
-                gain.gain.setValueAtTime(0.055 * vol, now);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
-                osc.start(now); osc.stop(now + 0.14);
-                tone('sine', 780 * pitch, 240 * pitch, 0.09, 0.032);
-                this._playNoise({ dur: 0.10, type: 'bandpass', freq: 1850 * pitch, endFreq: 520, q: 1.8, gain: 0.042 });
-            } else if (staff === 3) {
-                // Condutor Arcano: ping harmônico cristalino + estalo de plasma etéreo
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(980 * pitch, now);
-                osc.frequency.exponentialRampToValueAtTime(420 * pitch, now + 0.12);
-                gain.gain.setValueAtTime(0.045 * vol, now);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-                osc.start(now); osc.stop(now + 0.13);
-                tone('triangle', 1480 * pitch, 660 * pitch, 0.09, 0.028);
-                this._playNoise({ dur: 0.065, type: 'highpass', freq: 3400, endFreq: 1600, q: 2.4, gain: 0.036 });
-            } else {
-                // Cajado Inicial: disparo arcano seco + estalo cristalino
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(640 * pitch, now);
-                osc.frequency.exponentialRampToValueAtTime(185 * pitch, now + 0.10);
-                gain.gain.setValueAtTime(0.045 * vol, now);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.10);
-                osc.start(now); osc.stop(now + 0.11);
-                this._playNoise({ dur: 0.06, type: 'bandpass', freq: 2400 * pitch, endFreq: 850, q: 2.0, gain: 0.030 });
-            }
+        if (type === 'boss_shoot') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(175 * pitch, now);
+            osc.frequency.exponentialRampToValueAtTime(48 * pitch, now + 0.19);
+            gain.gain.setValueAtTime(0.09 * vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.20);
+            osc.start(now); osc.stop(now + 0.21);
+            tone('sine', 125 * pitch, 34 * pitch, 0.22, 0.11);
+            this._playNoise({ dur: 0.16, type: 'lowpass', freq: 920, endFreq: 180, q: 1.2, gain: 0.08 });
+        } else if (type === 'cervical_slash') {
+            // Desembainhar metálico da Lâmina do Oni + vento cortante
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(185 * pitch, now);
+            osc.frequency.exponentialRampToValueAtTime(44 * pitch, now + 0.28);
+            gain.gain.setValueAtTime(0.14 * vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
+            osc.start(now); osc.stop(now + 0.31);
+            // Ressonância aguda de aço (katana)
+            tone('triangle', 2280 * pitch, 2640 * pitch, 0.22, 0.085, 0.01);
+            tone('sine', 3480 * pitch, 3120 * pitch, 0.34, 0.055, 0.015);
+            tone('sine', 4920 * pitch, 4680 * pitch, 0.26, 0.035, 0.02);
+            this._playNoise({ dur: 0.28, type: 'bandpass', freq: 3400, endFreq: 540, q: 1.5, gain: 0.16 });
+        } else if (type === 'oni_deflect') {
+            // Deflexão metálica rápida: estalo de aço cortando projétil
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(1640 * pitch, now);
+            osc.frequency.exponentialRampToValueAtTime(1180 * pitch, now + 0.085);
+            gain.gain.setValueAtTime(0.11 * vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+            osc.start(now); osc.stop(now + 0.105);
+            tone('sine', 2740 * pitch, 2420 * pitch, 0.12, 0.075, 0);
+            tone('sine', 4180 * pitch, 3860 * pitch, 0.075, 0.04, 0.005);
+            this._playNoise({ dur: 0.042, type: 'bandpass', freq: 4400 * pitch, endFreq: 1600, q: 2.0, gain: 0.11 });
+        } else if (type === 'cervical_pull') {
+            // Magnetismo crescente: campo gravitacional puxando metais e energia até a implosão (0.42s)
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(56 * pitch, now);
+            osc.frequency.exponentialRampToValueAtTime(220 * pitch, now + 0.40);
+            gain.gain.setValueAtTime(0.03 * vol, now);
+            gain.gain.linearRampToValueAtTime(0.16 * vol, now + 0.36);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.43);
+            osc.start(now); osc.stop(now + 0.44);
+            // Sub-zumbido gravitacional
+            tone('sine', 42, 132, 0.41, 0.16, 0);
+            // Pulsos magnéticos acelerando durante o puxão
+            tone('triangle', 320 * pitch, 620 * pitch, 0.14, 0.055, 0.02);
+            tone('triangle', 460 * pitch, 980 * pitch, 0.15, 0.065, 0.14);
+            tone('triangle', 680 * pitch, 1420 * pitch, 0.13, 0.075, 0.27);
+            this._playNoise({ dur: 0.41, type: 'bandpass', freq: 340, endFreq: 2500, q: 2.1, gain: 0.14 });
+        } else if (type === 'cervical_crush') {
+            // Implosão pesada + esmagamento metálico e estilhaços
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(165 * pitch, now);
+            osc.frequency.exponentialRampToValueAtTime(24, now + 0.46);
+            gain.gain.setValueAtTime(0.28 * vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+            osc.start(now); osc.stop(now + 0.50);
+            tone('sawtooth', 260 * pitch, 36 * pitch, 0.34, 0.15, 0);
+            tone('triangle', 1240 * pitch, 310 * pitch, 0.11, 0.09, 0.01);
+            tone('sine', 1980 * pitch, 820 * pitch, 0.16, 0.05, 0.02);
+            this._playNoise({ dur: 0.36, type: 'lowpass', freq: 2600, endFreq: 160, q: 1.1, gain: 0.24 });
+            this._playNoise({ dur: 0.11, type: 'bandpass', freq: 3600, endFreq: 750, q: 1.8, gain: 0.14, delay: 0.01 });
+        } else if (type === 'finale_fracture') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(74 * pitch, now);
+            osc.frequency.exponentialRampToValueAtTime(22, now + 0.55);
+            gain.gain.setValueAtTime(0.08 * vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+            osc.start(now); osc.stop(now + 0.58);
+            this._playNoise({ dur: 0.42, type: 'lowpass', freq: 380, endFreq: 95, q: 1.0, gain: 0.09 });
         } else if (type === 'hit') {
             osc.type = 'triangle'; osc.frequency.setValueAtTime(210 * pitch, now); osc.frequency.exponentialRampToValueAtTime(65 * pitch, now + 0.09);
             gain.gain.setValueAtTime(0.06 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09); osc.start(now); osc.stop(now + 0.1);
             this._playNoise({ dur: 0.055, type: 'bandpass', freq: 1400 * pitch, endFreq: 420, q: 1.5, gain: 0.045 });
         } else if (type === 'shatter') { 
-            osc.type = 'triangle'; osc.frequency.setValueAtTime(920 * pitch, now); osc.frequency.exponentialRampToValueAtTime(140 * pitch, now + 0.07);
-            gain.gain.setValueAtTime(0.03 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07); osc.start(now); osc.stop(now + 0.08);
-            this._playNoise({ dur: 0.065, type: 'highpass', freq: 2800, endFreq: 1200, q: 1.6, gain: 0.032 });
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(420 * pitch, now); osc.frequency.exponentialRampToValueAtTime(95 * pitch, now + 0.12);
+            gain.gain.setValueAtTime(0.05 * vol, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12); osc.start(now); osc.stop(now + 0.13);
+            this._playNoise({ dur: 0.10, type: 'bandpass', freq: 1400, endFreq: 480, q: 1.4, gain: 0.045 });
         } else if (type === 'select') {
             osc.type = 'sine'; osc.frequency.setValueAtTime(600 * pitch, now); gain.gain.setValueAtTime(0.05 * vol, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1); osc.start(now); osc.stop(now + 0.1);
         } else if (type === 'thunder') {
@@ -2131,7 +2406,7 @@ const Haptics = {
     unlock() {
         // [v9] alguns navegadores (Chrome Android) só liberam a vibração após
         // um toque do usuário — este 1ms invisível destrava na primeira interação
-        if (this.available && this.enabled) {
+        if (this.available && this.enabled && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
             try { navigator.vibrate(1); } catch (e) { }
         }
     },
@@ -2325,7 +2600,7 @@ const UPGRADES_DB = {
         { id: 'shrink', name_en: 'Shrink', name_pt: 'Encolher', max: 5, desc_en: 'Player Size -10% (max 5x).', desc_pt: 'Tamanho do Mago -10% (máx 5x).', apply: (p) => { p.width = Math.max(20, p.width * 0.9); p.height = Math.max(26, p.height * 0.9); } },
         { id: 'swift_plus', name_en: 'Swift+', name_pt: 'Veloz+', max: 99, desc_en: 'Move Speed +40% (max 2x).', desc_pt: 'Velocidade +40% (máx 2x).', apply: (p) => p.stats.speed = Math.min(3.0, p.stats.speed * 1.4) },
         { id: 'thunderbolt', name_en: 'Lightning Bolt', name_pt: 'Raio', max: 3, desc_en: 'Lightning: 6/9/12% max HP (boss: 3/4/7%).', desc_pt: 'Raios: 6/9/12% da vida máx (boss: 3/4/7%).', apply: (p) => p.perks.thunderbolt++ },
-        { id: 'homing', name_en: 'Homing Missiles', name_pt: 'Mísseis Teleguiados', max: 3, desc_en: 'Shots chase your aim (Lv 3: infallible).', desc_pt: 'Tiros perseguem sua mira (Nv 3: infalível).', apply: (p) => p.perks.homing++ },
+        { id: 'homing', name_en: 'Homing Missiles', name_pt: 'Mísseis Teleguiados', max: 3, desc_en: 'Chase aim: 70%/80%/100% (Lv 3: infallible).', desc_pt: 'Perseguem a mira: 70%/80%/100% (Nv 3: infalível).', apply: (p) => p.perks.homing++ },
         { id: 'timewarp', name_en: 'Time Warp', name_pt: 'Dobra Temporal', max: 3, desc_en: 'Enemies slow 10%/15%/20%.', desc_pt: 'Inimigos lentos 10%/15%/20%.', apply: (p) => p.perks.timeWarp++ },
         { id: 'dash', name_en: 'Wind Dash', name_pt: 'Dash do Vento', max: 3, desc_en: 'Double-tap A/D: dash (10/8/6s CD).', desc_pt: 'Toque 2x em A/D: dash (CD 10/8/6s).', apply: (p) => p.perks.dash = (p.perks.dash || 0) + 1 },
         { id: 'multishot', name_en: 'Multishot', name_pt: 'Tiro Múltiplo', max: 3, desc_en: 'Extra shot: 20%/30%/50% (60% dmg).', desc_pt: 'Tiro extra: 20%/30%/50% (60% do dano).', apply: (p) => p.perks.multishot = (p.perks.multishot || 0) + 1 },
@@ -2334,16 +2609,19 @@ const UPGRADES_DB = {
         { id: 'bouncing', name_en: 'Bouncing Bolt', name_pt: 'Parede Elástica', max: 1, desc_en: 'Shots bounce off walls 1x.', desc_pt: 'Tiros quicam na parede 1x.', apply: (p) => p.perks.bouncing = true },
         { id: 'manashield', name_en: 'Mana Shield', name_pt: 'Escudo de Mana', max: 1, desc_en: 'Blocks 1 hit (20s cd).', desc_pt: 'Bloqueia 1 hit (20s recarga).', apply: (p) => { p.perks.manaShield = true; p.manaShieldReady = true; document.getElementById('mana-shield-indicator').style.display='block'; } },
         { id: 'leech_plus', name_en: 'Leech+', name_pt: 'Sanguessuga+', max: 1, desc_en: 'Heal 10% of kill dmg.', desc_pt: 'Cura 10% do dano ao matar.', apply: (p) => p.stats.lifesteal = 0.10 },
-        { id: 'poison', name_en: 'Toxic Bloom', name_pt: 'Veneno', max: 3, desc_en: 'Poison: % of max HP (5s).', desc_pt: 'Veneno: % da vida máxima (5s).', apply: (p) => p.perks.poison++ }
+        { id: 'poison', name_en: 'Toxic Bloom', name_pt: 'Veneno', max: 3, desc_en: 'Poison: 4%/6%/8% max HP/s (5s).', desc_pt: 'Veneno: 4%/6%/8% vida máx/s (5s).', apply: (p) => p.perks.poison++ }
     ],
     epic: [
         { id: 'growth_plus_plus', name_en: 'Growth++', name_pt: 'Crescimento++', max: 99, desc_en: 'Max HP +40.', desc_pt: 'Vida Máxima +40.', apply: (p) => { p.maxHp += 40; p.hp += 40; p.updateHpUI(); } },
         { id: 'leech_plus_plus', name_en: 'Leech++', name_pt: 'Sanguessuga++', max: 1, desc_en: 'Heal 15% of kill dmg.', desc_pt: 'Cura 15% do dano ao matar.', apply: (p) => p.stats.lifesteal = 0.15 },
-        { id: 'decimator', name_en: 'Decimator Laser', name_pt: 'Raio Dizimador', max: 3, desc_en: 'Thick laser for 4s (180s CD).', desc_pt: 'Laser poderoso por 4s (180s CD).', apply: (p) => p.perks.decimator++ }
+        { id: 'decimator', name_en: 'Decimator Laser', name_pt: 'Raio Dizimador', max: 3, desc_en: '4s laser (5%/7%/10% HP/tick, 180s CD). Press F.', desc_pt: 'Laser por 4s (5%/7%/10% HP/tick, CD 180s). Tecla F.', apply: (p) => p.perks.decimator++ },
+        { id: 'oni_blade', name_en: 'Oni Blade', name_pt: 'Lâmina do Oni', max: 1, desc_en: 'Press L or Middle Click: 2s blade aura that destroys enemy projectiles in range (90s CD).', desc_pt: 'Tecla L ou Botão do Meio: lâmina de 2s que destrói projéteis inimigos na área (CD 90s).', apply: (p) => { p.perks.oniBlade = true; const ui = document.getElementById('oni-ui'); if (ui) ui.style.display = 'flex'; } },
+        { id: 'cervical_reduction', name_en: 'Cervical Reduction', name_pt: 'Redução Cervical', max: 3, desc_en: 'Press R: pulls & crushes up to 4/5/6 enemies at cursor (50%/70%/100% max HP, 300s CD). No boss.', desc_pt: 'Tecla R: puxa e esmaga até 4/5/6 inimigos no cursor (50%/70%/100% vida máx, CD 300s). Sem chefe.', apply: (p) => { p.perks.cervicalReduction = (p.perks.cervicalReduction || 0) + 1; const ui = document.getElementById('cervical-ui'); if (ui) ui.style.display = 'flex'; } }
     ],
     legendary: [
-         { id: 'phoenix', name_en: 'Phoenix Feather', name_pt: 'Pena de Fênix', max: 1, desc_en: 'Revive with 40% HP & nuke.', desc_pt: 'Revive com 40% HP e frita inimigos.', apply: (p) => { p.perks.phoenix = true; document.getElementById('phoenix-indicator').style.display='block'; } },
-         { id: 'teleport', name_en: 'Teleporter', name_pt: 'Teleporte', max: 1, desc_en: 'Teleport to opposite side (300s CD).', desc_pt: 'Teleporta ao lado oposto (300s CD).', apply: (p) => { p.perks.teleport = true; document.getElementById('teleport-ui').style.display = 'flex'; } }
+         { id: 'phoenix', name_en: 'Phoenix Feather', name_pt: 'Pena de Fênix', max: 1, desc_en: 'Revive with 40% HP & nuke.', desc_pt: 'Revive com 40% HP e dizima inimigos.', apply: (p) => { p.perks.phoenix = true; document.getElementById('phoenix-indicator').style.display='block'; } },
+         { id: 'teleport', name_en: 'Teleporter', name_pt: 'Teleporte', max: 1, desc_en: 'Teleport to opposite side (300s CD).', desc_pt: 'Teleporta ao lado oposto (300s CD).', apply: (p) => { p.perks.teleport = true; document.getElementById('teleport-ui').style.display = 'flex'; } },
+         { id: 'temporal_frenzy', name_en: 'Temporal Frenzy', name_pt: 'Frenesi Temporal', max: 3, desc_en: 'All other perk cooldowns reduced by 15%/20%/25%.', desc_pt: 'Recarga de outras perks reduzida em 15%/20%/25%.', apply: (p) => { p.perks.temporalFrenzy = (p.perks.temporalFrenzy || 0) + 1; } }
     ]
 };
 
@@ -2361,8 +2639,8 @@ const PACTS_DB = [
       desc_pt: 'Todas as almas valem o DOBRO. MALDIÇÃO: dano -12%.', desc_en: 'Every soul is worth DOUBLE. CURSE: damage -12%.',
       apply: (p) => { game.pactSoulMult = (game.pactSoulMult || 1) * 2; game.pactDmgMult = (game.pactDmgMult || 1) * 0.88; recalcPlayerDamage(p, game); } },
     { id: 'pacto_sangue', name_pt: 'Sangue por Poder', name_en: 'Blood for Power',
-      desc_pt: 'Dano +50%. MALDIÇÃO: vida máxima -25%.', desc_en: 'Damage +50%. CURSE: max HP -25%.',
-      apply: (p) => { game.pactDmgMult = (game.pactDmgMult || 1) * 1.5; recalcPlayerDamage(p, game); p.maxHp = Math.max(40, Math.round(p.maxHp * 0.75)); p.hp = Math.min(p.hp, p.maxHp); p.updateHpUI(); } },
+      desc_pt: 'Dano +25%. MALDIÇÃO: vida máxima -25%.', desc_en: 'Damage +25%. CURSE: max HP -25%.',
+      apply: (p) => { game.pactDmgMult = (game.pactDmgMult || 1) * 1.25; recalcPlayerDamage(p, game); p.maxHp = Math.max(40, Math.round(p.maxHp * 0.75)); p.hp = Math.min(p.hp, p.maxHp); p.updateHpUI(); } },
     { id: 'pacto_vidente', name_pt: 'Olho do Vazio', name_en: 'Eye of the Void',
       desc_pt: 'Crítico +18% e dano crítico +40%. MALDIÇÃO: vida máxima -15%.', desc_en: 'Crit +18% and crit damage +40%. CURSE: max HP -15%.',
       apply: (p) => { p.stats.critChance = Math.min(1, p.stats.critChance + 0.18); p.stats.critDmg = Math.min(5.5, p.stats.critDmg + 0.4); p.maxHp = Math.max(40, Math.round(p.maxHp * 0.85)); p.hp = Math.min(p.hp, p.maxHp); p.updateHpUI(); } },
@@ -2817,19 +3095,21 @@ function updatePerkListUI() {
     if (!game || !game.player) return;
 
     const counts = game.player.perksCounts;
+    const allPerks = [...UPGRADES_DB.common, ...UPGRADES_DB.uncommon, ...UPGRADES_DB.epic, ...UPGRADES_DB.legendary, ...PACTS_DB];
     for (let [id, count] of Object.entries(counts)) {
         if (count === 0) continue;
-        const allPerks = [...UPGRADES_DB.common, ...UPGRADES_DB.uncommon, ...UPGRADES_DB.epic, ...UPGRADES_DB.legendary];
         const perkObj = allPerks.find(p => p.id === id);
         let perkName = id;
         if (perkObj) perkName = (currentLang === 'pt') ? perkObj.name_pt : perkObj.name_en;
 
+        const isPact = PACTS_DB.some(p => p.id === id);
         const row = document.createElement('div');
         row.className = 'perk-entry';
         let valText = perkObj && perkObj.max === 99 ? `x${count}` : `${TEXTS[currentLang].tier} ${count}`;
-        if (perkObj && perkObj.max === 1) valText = TEXTS[currentLang].acquired;
+        if (isPact) valText = count > 1 ? `x${count}` : TEXTS[currentLang].pactTitle;
+        else if (perkObj && perkObj.max === 1) valText = TEXTS[currentLang].acquired;
         
-        let descText = (currentLang === 'pt') ? perkObj.desc_pt : perkObj.desc_en;
+        let descText = perkObj ? ((currentLang === 'pt') ? perkObj.desc_pt : perkObj.desc_en) : '';
 
         row.innerHTML = `<div class="header"><span>${perkName}</span><span>${valText}</span></div>
                          <div class="perk-desc hidden">${descText}</div>`;
@@ -2930,7 +3210,10 @@ class Game {
         this.enemies = [];
         this.particles = [];
         this.lightningEffects = [];
-        this.floatingTexts = []; 
+        this.cervicalSlashes = [];
+        this.cervicalVortices = [];
+        this.floatingTexts = [];
+        this._hitStopSetAt = 0;
         
         this.simTime = 0; // [v5] relógio do MUNDO: só anda com o jogo rodando (pausa de verdade)
 
@@ -2970,7 +3253,7 @@ class Game {
         this.waveClusterX = this.width / 2;
         this.menuTimer = null; 
         this.manaShieldPausedTime = 0; 
-        this.input = { keys: {}, mouse: { x: 0, y: 0 } };
+        this.input = { keys: {}, mouse: { x: this.width / 2, y: this.height / 2 } };
         
         this.cinematicBoss = null;
         this.cinematicStartTime = 0;
@@ -3334,11 +3617,31 @@ class Game {
                 if (perkModalAberto) { togglePerkModal(); } 
                 else { this.togglePause(); }
             }
+            if (e.code === 'Space' && this.state === 'MENU') {
+                const mm = document.getElementById('main-menu');
+                const st = document.getElementById('settings-menu');
+                const ach = document.getElementById('achievements-menu');
+                const sanc = document.getElementById('sanctuary-menu');
+                if (mm && !mm.classList.contains('hidden') &&
+                    (!st || st.classList.contains('hidden')) &&
+                    (!ach || ach.classList.contains('hidden')) &&
+                    (!sanc || sanc.classList.contains('hidden'))) {
+                    e.preventDefault();
+                    startGame();
+                    return;
+                }
+            }
             if (e.code === 'KeyF' && this.state === 'PLAYING' && this.player) {
                 this.player.activateLaser();
             }
             if (e.code === 'KeyT' && this.state === 'PLAYING' && this.player) {
                 this.player.activateTeleport();
+            }
+            if (e.code === 'KeyR' && this.state === 'PLAYING' && this.player) {
+                this.player.activateCervical();
+            }
+            if (e.code === 'KeyL' && this.state === 'PLAYING' && this.player) {
+                this.player.activateOniBlade();
             }
             if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
                 e.preventDefault();
@@ -3364,6 +3667,15 @@ class Game {
             const rect = canvas.getBoundingClientRect();
             this.input.mouse.x = (e.clientX - rect.left) * (canvas.width / rect.width);
             this.input.mouse.y = (e.clientY - rect.top) * (canvas.height / rect.height);
+        });
+        window.addEventListener('mousedown', e => {
+            if (e.button === 1 && this.state === 'PLAYING' && this.player) {
+                e.preventDefault();
+                this.player.activateOniBlade();
+            }
+        });
+        window.addEventListener('auxclick', e => {
+            if (e.button === 1 && this.state === 'PLAYING') e.preventDefault();
         });
         
         const unlockAudio = () => {
@@ -3555,36 +3867,59 @@ class Game {
 
     resumeFromFreeze() {
         if (!this._freezeAt) return;
-        const ms = Date.now() - this._freezeAt;
+        const freezeAt = this._freezeAt;
+        const ms = Date.now() - freezeAt;
         this._freezeAt = 0;
-        if (ms > 0) this.shiftAllTimers(ms);
+        if (ms > 0) this.shiftAllTimers(ms, freezeAt);
     }
 
-    shiftAllTimers(ms) {
-        const sh = (o, keys) => {
+    shiftAllTimers(ms, freezeAt = 0) {
+        const shPast = (o, keys) => {
             if (!o) return;
             for (let i = 0; i < keys.length; i++) {
                 const k = keys[i];
-                if (typeof o[k] === 'number' && o[k] !== 0) o[k] += ms;
+                const v = o[k];
+                if (typeof v === 'number' && v > 0 && (!freezeAt || v <= freezeAt)) o[k] = v + ms;
             }
         };
-        sh(this, ['lastSpawnTime', 'lastThunderTime', 'lastMeteorSpawn', 'meteorWaveStartTime', 'streakLastKill', 'showTeleportZonesUntil', '_bgMeteorNext', 'dmgFxUntil', 'dmgTiltUntil']);
+        const shFuture = (o, keys) => {
+            if (!o) return;
+            for (let i = 0; i < keys.length; i++) {
+                const k = keys[i];
+                const v = o[k];
+                if (typeof v === 'number' && v > 0 && (!freezeAt || v > freezeAt)) o[k] = v + ms;
+            }
+        };
+        shPast(this, ['lastSpawnTime', 'lastThunderTime', 'lastMeteorSpawn', 'meteorWaveStartTime', 'streakLastKill', '_bgMeteorNext']);
+        shFuture(this, ['showTeleportZonesUntil', 'dmgFxUntil', 'dmgTiltUntil', 'bloodlustUntil']);
         if (this.player) {
-            sh(this.player, ['lastShot', 'invulnUntil', 'dashActiveUntil', 'dashCooldownUntil', 'hurtFlashUntil', 'healingFatigueUntil', 'muzzleFlashUntil', 'coyoteTimeUntil', 'jumpBufferUntil', 'laserCooldown', 'laserTimer', 'laserLastTick', 'teleportCooldown', 'manaShieldCooldown']);
-            if (this.player.orb) this.player.orb.lastShot += ms;
+            shPast(this.player, ['lastShot', 'laserLastTick']);
+            shFuture(this.player, ['invulnUntil', 'dashActiveUntil', 'dashCooldownUntil', 'hurtFlashUntil', 'healingFatigueUntil', 'muzzleFlashUntil', 'coyoteTimeUntil', 'jumpBufferUntil', 'laserCooldown', 'laserTimer', 'teleportCooldown', 'cervicalCooldown', 'oniCooldown', 'oniActiveUntil', 'manaShieldCooldown']);
+            if (this.player.orb && (!freezeAt || this.player.orb.lastShot <= freezeAt)) this.player.orb.lastShot += ms;
         }
-        const eKeys = ['lastShootTime', 'lastSummonTime', 'lastShieldTime', 'kamikazeTriggerAt', 'kamikazeAvisoAt', 'poisonEndTime', 'poisonLastTick', 'coldUntil', 'lastHitTime', 'colorUntil'];
-        for (let i = 0; i < this.enemies.length; i++) sh(this.enemies[i], eKeys);
-        for (let i = 0; i < this.meteors.length; i++) sh(this.meteors[i], ['timer']);
-        // [v7] sucata do kamikaze, crateras e almas voadoras também respeitam a pausa
-        if (this.groundJunk) for (let i = 0; i < this.groundJunk.length; i++) this.groundJunk[i].born += ms;
-        if (this.kamiCraters) for (let i = 0; i < this.kamiCraters.length; i++) this.kamiCraters[i].born += ms;
-        if (this.soulOrbs) for (let i = 0; i < this.soulOrbs.length; i++) { this.soulOrbs[i].born += ms; this.soulOrbs[i].seekAt += ms; }
-        for (let i = 0; i < this.particles.length; i++) this.particles[i].spawnTime += ms;
-        for (let i = 0; i < this.shockwaves.length; i++) this.shockwaves[i].spawnTime += ms;
-        for (let i = 0; i < this.lightningEffects.length; i++) this.lightningEffects[i].spawnTime += ms;
-        for (let i = 0; i < this.floatingTexts.length; i++) this.floatingTexts[i].spawnTime += ms;
-        this.hitStopUntil += ms;
+        const ePastKeys = ['lastShootTime', 'lastSummonTime', 'lastShieldTime', 'poisonLastTick', 'lastHitTime'];
+        const eFutureKeys = ['kamikazeTriggerAt', 'kamikazeAvisoAt', 'poisonEndTime', 'coldUntil', 'colorUntil', '_cervicalGrabUntil'];
+        for (let i = 0; i < this.enemies.length; i++) {
+            shPast(this.enemies[i], ePastKeys);
+            shFuture(this.enemies[i], eFutureKeys);
+        }
+        for (let i = 0; i < this.meteors.length; i++) shFuture(this.meteors[i], ['timer']);
+        if (this.groundJunk) for (let i = 0; i < this.groundJunk.length; i++) if (!freezeAt || this.groundJunk[i].born <= freezeAt) this.groundJunk[i].born += ms;
+        if (this.kamiCraters) for (let i = 0; i < this.kamiCraters.length; i++) if (!freezeAt || this.kamiCraters[i].born <= freezeAt) this.kamiCraters[i].born += ms;
+        if (this.soulOrbs) for (let i = 0; i < this.soulOrbs.length; i++) {
+            if (!freezeAt || this.soulOrbs[i].born <= freezeAt) this.soulOrbs[i].born += ms;
+            if (!freezeAt || this.soulOrbs[i].seekAt > freezeAt) this.soulOrbs[i].seekAt += ms;
+        }
+        for (let i = 0; i < this.particles.length; i++) if (!freezeAt || this.particles[i].spawnTime <= freezeAt) this.particles[i].spawnTime += ms;
+        for (let i = 0; i < this.shockwaves.length; i++) if (!freezeAt || this.shockwaves[i].spawnTime <= freezeAt) this.shockwaves[i].spawnTime += ms;
+        for (let i = 0; i < this.lightningEffects.length; i++) if (!freezeAt || this.lightningEffects[i].spawnTime <= freezeAt) this.lightningEffects[i].spawnTime += ms;
+        if (this.cervicalSlashes) for (let i = 0; i < this.cervicalSlashes.length; i++) if (!freezeAt || this.cervicalSlashes[i].spawnTime <= freezeAt) this.cervicalSlashes[i].spawnTime += ms;
+        if (this.cervicalVortices) for (let i = 0; i < this.cervicalVortices.length; i++) if (!freezeAt || this.cervicalVortices[i].spawnTime <= freezeAt) this.cervicalVortices[i].spawnTime += ms;
+        for (let i = 0; i < this.floatingTexts.length; i++) if (!freezeAt || this.floatingTexts[i].spawnTime <= freezeAt) this.floatingTexts[i].spawnTime += ms;
+        if (this._hitStopSetAt && (!freezeAt || this._hitStopSetAt <= freezeAt) && this.hitStopUntil > (freezeAt || 0)) {
+            this.hitStopUntil += ms;
+            this._hitStopSetAt += ms;
+        }
     }
 
     togglePause() {
@@ -3597,6 +3932,7 @@ class Game {
         if (this.state === 'PLAYING') {
             this.state = 'PAUSED';
             this.paused = true;
+            document.body.dataset.state = 'paused';
             this.trackPauseStart(); // [FIX v4] congela TODOS os timers
             audioManager.playSfx('pause'); // [v3] som de pausa
             clearTimeout(this._pauseHideTO);
@@ -3605,6 +3941,7 @@ class Game {
         } else {
             this.state = 'PLAYING';
             this.paused = false;
+            document.body.dataset.state = 'playing';
             this.resumeFromFreeze(); // [FIX v4] nada acumulado dispara de uma vez
             audioManager.playSfx('unpause'); // [v3] som de despausa
             menu.classList.add('closing'); // [v3] fechamento animado (wipe reverso)
@@ -3623,12 +3960,14 @@ class Game {
         clearTimeout(this._menuPickTO); clearInterval(this.menuTimer); clearTimeout(this.menuUnlockTimeout);
         this.state = 'PLAYING';
         this.paused = false;
+        document.body.dataset.state = 'playing';
         this._freezeAt = 0;
         this.menuTimerPaused = false;
         this._pickLock = false;
         this.waveLock = false;
         this.simTime = 0;
         this.hitStopUntil = 0;
+        this._hitStopSetAt = 0;
         this.shake = 0;
         this.dmgFxUntil = 0;
         this.dmgTiltUntil = 0;
@@ -3647,7 +3986,7 @@ class Game {
             this.player.width = Math.round(this.player.width * 1.22);
             this.player.height = Math.round(this.player.height * 1.22);
         }
-        this.bullets = []; this.enemies = []; this.particles = []; this.lightningEffects = []; this.floatingTexts = [];
+        this.bullets = []; this.enemies = []; this.particles = []; this.lightningEffects = []; this.cervicalSlashes = []; this.cervicalVortices = []; this.floatingTexts = [];
         this.shockwaves = [];
         this.cinematicShards = []; // [v4]
         this.meteors = [];
@@ -3656,7 +3995,7 @@ class Game {
         this.luck = 1.0;
         this.kills = 0;
         this.damageDealt = 0;
-        this.runStats = { dmg: { shot: 0, orb: 0, thunder: 0, poison: 0, laser: 0, fragment: 0 }, kills: { triangulo: 0, losango: 0, redondo: 0, kamikaze: 0, golden: 0, boss: 0, miniboss: 0 } }; // [v7]
+        this.runStats = { dmg: { shot: 0, orb: 0, thunder: 0, poison: 0, laser: 0, cervical: 0, fragment: 0 }, kills: { triangulo: 0, losango: 0, redondo: 0, kamikaze: 0, golden: 0, boss: 0, miniboss: 0 } }; // [v7]
         this.deathCause = null; // [v7]
         this.soulOrbs = []; // [v7]
         this.kamiCraters = []; // [v7]
@@ -3668,6 +4007,10 @@ class Game {
         document.getElementById('teleport-ui').style.display = 'none';
         document.getElementById('laser-ui').style.display = 'none';
         document.getElementById('dash-ui').style.display = 'none';
+        const cervEl = document.getElementById('cervical-ui');
+        if (cervEl) cervEl.style.display = 'none';
+        const oniEl = document.getElementById('oni-ui');
+        if (oniEl) oniEl.style.display = 'none';
         document.getElementById('mana-shield-indicator').style.display = 'none';
         document.getElementById('phoenix-indicator').style.display = 'none';
         document.getElementById('meteor-warning').style.display = 'none';
@@ -3945,7 +4288,9 @@ class Game {
     }
 
     hitStop(ms) {
-        this.hitStopUntil = Math.max(this.hitStopUntil, Date.now() + ms);
+        const now = Date.now();
+        this._hitStopSetAt = now;
+        this.hitStopUntil = Math.max(this.hitStopUntil, now + ms);
     }
 
     // [v9] CONQUISTAS DE VOLTA: só o botão de troféu saiu — a galeria de
@@ -4023,6 +4368,7 @@ class Game {
 
     showGameOver() {
         this.state = 'GAME_OVER';
+        document.body.dataset.state = 'gameover';
         DynamicMusic.stop(); // [v8] camadas procedurais saem
         audioManager.setMusicSpeed(1); // [v8] trilha do menu volta à velocidade normal
         document.getElementById('final-wave').innerText = this.wave;
@@ -4031,9 +4377,11 @@ class Game {
         const seg = Math.floor((tempoMs % 60000) / 1000);
         document.getElementById('go-time').innerText = min + 'm ' + seg.toString().padStart(2, '0') + 's';
         document.getElementById('go-kills').innerText = this.kills;
-        document.getElementById('go-damage').innerText = Math.round(this.damageDealt).toLocaleString('pt-BR');
+        const statsDmgSum = Object.values((this.runStats && this.runStats.dmg) || {}).reduce((acc, v) => acc + (v || 0), 0);
+        document.getElementById('go-damage').innerText = Math.round(Math.max(this.damageDealt || 0, statsDmgSum)).toLocaleString('pt-BR');
         // [v7] fim de run ARCADE: causa da morte + gráficos de dano/abates
         this.flushSoulOrbs(); // almas em voo contam antes do fechamento
+        this.updateSoulsUI();
         const causeKey = this.deathCause || 'bullet';
         document.getElementById('go-cause').innerText = TEXTS[currentLang].causeDeath + ': ' + (TEXTS[currentLang].causes[causeKey] || TEXTS[currentLang].causes.bullet);
         drawGameOverChart(this);
@@ -4041,14 +4389,17 @@ class Game {
         perkList.innerHTML = '';
         if (this.player) {
             let temPerk = false;
+            const allPerks = [...UPGRADES_DB.common, ...UPGRADES_DB.uncommon, ...UPGRADES_DB.epic, ...UPGRADES_DB.legendary, ...PACTS_DB];
             for (let [id, count] of Object.entries(this.player.perksCounts)) {
                 if (count === 0) continue;
                 temPerk = true;
-                const allPerks = [...UPGRADES_DB.common, ...UPGRADES_DB.uncommon, ...UPGRADES_DB.epic, ...UPGRADES_DB.legendary];
                 const pObj = allPerks.find(p => p.id === id);
                 if (pObj) {
                     const nome = (currentLang === 'pt') ? pObj.name_pt : pObj.name_en;
-                    perkList.innerHTML += `<span>${nome}${count > 1 ? ' x' + count : ''}</span>`;
+                    const isPact = PACTS_DB.some(pc => pc.id === id);
+                    const isRare = UPGRADES_DB.epic.some(u => u.id === id) || UPGRADES_DB.legendary.some(u => u.id === id);
+                    const cls = isPact ? 'go-perk-pact' : (isRare ? 'go-perk-rare' : '');
+                    perkList.innerHTML += `<span class="${cls}">${nome}${count > 1 ? ' ×' + count : ''}</span>`;
                 }
             }
             if (!temPerk) perkList.innerHTML = `<span>${TEXTS[currentLang].noPerks}</span>`;
@@ -4195,7 +4546,6 @@ class Game {
         this.createDebris(x, gy - 6, '#262133', 5, 4.4, 4.2, 800);
         this.addShake(6);
         this.hitStop(40);
-        audioManager.playSfx('shatter');
         audioManager.playSfx('kami_boom');
         if (!this.groundJunk) this.groundJunk = [];
         const kinds = ['gear', 'gear', 'gear', 'gear', 'plate', 'plate', 'bolt', 'rod', 'bolt'];
@@ -4221,6 +4571,34 @@ class Game {
         for (let i = 0; i < 14; i++) {
             this.createParticle(x + (Math.random() - 0.5) * 24, gy - Math.random() * 16,
                 Math.random() < 0.5 ? '#ffcc66' : '#99aaff', 2.5 + Math.random() * 3.2, 520, 1.2);
+        }
+    }
+
+    // Engrenagens e peças espalhadas ao esmagar inimigos com Redução Cervical (igual kamikazes)
+    spawnGearBurst(x, y, count = 11) {
+        if (!this.groundJunk) this.groundJunk = [];
+        const gyFound = this.groundBelow ? this.groundBelow(x, y) : null;
+        const gy = gyFound !== null ? gyFound : (this.height - 46);
+        const kinds = ['gear', 'gear', 'gear', 'gear', 'plate', 'bolt', 'rod'];
+        for (let i = 0; i < count; i++) {
+            const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+            const sp = 2.0 + Math.random() * 4.4;
+            this.groundJunk.push({
+                kind: kinds[Math.floor(Math.random() * kinds.length)],
+                x: x + (Math.random() - 0.5) * 18,
+                y: y + (Math.random() - 0.5) * 14,
+                vx: Math.cos(a) * sp,
+                vy: Math.sin(a) * sp - 1.5,
+                gy: gy + 2 + Math.random() * 8,
+                rot: Math.random() * Math.PI * 2,
+                vrot: (Math.random() - 0.5) * 0.55,
+                sz: 6.2 + Math.random() * 5.8,
+                born: Date.now()
+            });
+        }
+        for (let i = 0; i < 8; i++) {
+            this.createParticle(x + (Math.random() - 0.5) * 18, y + (Math.random() - 0.5) * 18,
+                Math.random() < 0.5 ? '#ff2e63' : '#ffcc66', 2.2 + Math.random() * 2.6, 440, 1.3);
         }
     }
 
@@ -5498,6 +5876,20 @@ class Game {
             l.update();
             if (l.dead) this.lightningEffects.splice(i, 1);
         }
+        if (this.cervicalSlashes) {
+            for (let i = this.cervicalSlashes.length - 1; i >= 0; i--) {
+                let cs = this.cervicalSlashes[i];
+                cs.update();
+                if (cs.dead) this.cervicalSlashes.splice(i, 1);
+            }
+        }
+        if (this.cervicalVortices) {
+            for (let i = this.cervicalVortices.length - 1; i >= 0; i--) {
+                let cv = this.cervicalVortices[i];
+                cv.update();
+                if (cv.dead) this.cervicalVortices.splice(i, 1);
+            }
+        }
         
         for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
             let t = this.floatingTexts[i];
@@ -5581,7 +5973,7 @@ class Game {
         // [v15] Pacto da Tempestade: os raios caem MESMO sem o perk (tier mínimo 1)
         const tier = Math.max(this.player.perks.thunderbolt || 0, this.pactStorm ? 1 : 0);
         if (tier > 0) {
-            let intervalSeconds = (tier === 3) ? 8 : Math.max(2, 6 - (tier - 1)); 
+            let intervalSeconds = ((tier === 3) ? 8 : Math.max(2, 6 - (tier - 1))) * getCooldownMult(this.player);
             if (Date.now() - this.lastThunderTime > intervalSeconds * 1000) {
                 const visibleEnemies = this.enemies.filter(e => e.y > 0 && e.y < this.height && e.x > 0 && e.x < this.width);
                 let boltsToFire = (tier === 3) ? 2 : 1;
@@ -5978,6 +6370,7 @@ class Game {
     }
 
     showUpgradeMenu(keepPicks) {
+        this.state = 'UPGRADE_MENU';
         this.trackPauseStart(); // [FIX v4] congela TODOS os timers durante a escolha
         this.clearAllBullets();
 
@@ -6010,7 +6403,6 @@ class Game {
             this.souls -= REROLL_COST;
             this.updateSoulsUI();
             audioManager.playWav('botton');
-            this.addFloatingText(this.width / 2, this.height * 0.36, TEXTS[currentLang].rerollBtn, '#4da6ff', 13);
             this.showUpgradeMenu(true); // mesma mesa, novas cartas (escolhas extras intactas)
         };
         bar.appendChild(rBtn);
@@ -6041,6 +6433,8 @@ class Game {
                 selectedUpgrade = UPGRADES_DB.legendary.find(u => u.id === 'teleport');
             } else if (!chosenUpgrades.includes('phoenix') && !this.player.perks.phoenix && Math.random() < 0.02 * this.luck) {
                 selectedUpgrade = UPGRADES_DB.legendary.find(u => u.id === 'phoenix');
+            } else if (!chosenUpgrades.includes('temporal_frenzy') && !maxTierCheck(this.player, 'temporal_frenzy', 3) && Math.random() < 0.02 * this.luck) {
+                selectedUpgrade = UPGRADES_DB.legendary.find(u => u.id === 'temporal_frenzy');
             } else if (!chosenUpgrades.includes('homing') && !maxTierCheck(this.player, 'homing', 3)) {
                 let hc = this.player.perksCounts['homing'] || 0;
                 let hChance = hc === 0 ? 0.06 : (hc === 1 ? 0.04 : 0.02);
@@ -6098,7 +6492,11 @@ class Game {
             let dName = (currentLang === 'pt') ? selectedUpgrade.name_pt : selectedUpgrade.name_en;
             let dDesc = (currentLang === 'pt') ? selectedUpgrade.desc_pt : selectedUpgrade.desc_en;
 
-            card.innerHTML = `<span class="card-tier">${tierText}</span><div class="card-title">${dName}</div><div class="card-desc">${dDesc}</div>`;
+            const isMultiOwned = selectedUpgrade.max > 1 && selectedUpgrade.max < 99 && count > 0 && count < selectedUpgrade.max;
+            const ownedBadge = isMultiOwned ? `<div class="perk-owned-badge">${TEXTS[currentLang].ownedLv} ${count}</div>` : '';
+            const formattedDesc = isMultiOwned ? formatMultiTierCardDesc(dDesc, count, selectedUpgrade.max) : dDesc;
+
+            card.innerHTML = `<span class="card-tier">${tierText}</span>${ownedBadge}<div class="card-title">${dName}</div><div class="card-desc">${formattedDesc}</div>`;
             
             let alreadyPicked = false;
             const pickUpgrade = () => {
@@ -6207,21 +6605,6 @@ class Game {
                     if (!this._pactsOffered) this._pactsOffered = [];
                     this._pactsOffered.push(pact.id);
                 } catch (err) { console.error('Erro ao aplicar pacto:', err); }
-                // assinatura em sangue: chuva rubra + onda dourada
-                this.addFloatingText(this.player.x, this.player.y - 60,
-                    TEXTS[currentLang].pactPick + ': ' + pName, '#ff4466', 15, true);
-                this.spawnShockwave(this.player.x + this.player.width / 2, this.player.y + this.player.height / 2, 190, '#ff4466', 660, 3);
-                this.addShake(7);
-                this.hitStop(70);
-                for (let i = 0; i < 18; i++) {
-                    if (this.particles.length >= this.particleCap) break;
-                    const a2 = Math.random() * Math.PI * 2;
-                    const p2 = ObjectPool.getParticle(this.player.x + this.player.width / 2, this.player.y + this.player.height / 2,
-                        Math.random() < 0.5 ? '#ff4466' : '#ffd700', 2.5 + Math.random() * 3, 700, 0);
-                    p2.vx = Math.cos(a2) * (1.5 + Math.random() * 3.5);
-                    p2.vy = Math.sin(a2) * (1.5 + Math.random() * 3.5) - 1;
-                    this.particles.push(p2);
-                }
                 container.classList.add('choosing');
                 pcard.classList.add('picked');
                 clearTimeout(this._menuPickTO);
@@ -6230,7 +6613,23 @@ class Game {
                     menu.classList.add('hidden');
                     container.classList.remove('choosing');
                     this.resumeFromFreeze();
-                    if (this.player) this.player.updateStatsUI();
+                    if (this.player) {
+                        this.player.updateStatsUI();
+                        const pcx = this.player.x + this.player.width / 2;
+                        const pcy = this.player.y + this.player.height / 2;
+                        this.addFloatingText(pcx, this.player.y - 18, TEXTS[currentLang].pactPick + ': ' + pName, '#ff4466', 12, false);
+                        this.spawnShockwave(pcx, pcy, 150, '#ff4466', 540, 2.5);
+                        this.addShake(4);
+                        for (let i = 0; i < 14; i++) {
+                            if (this.particles.length >= this.particleCap) break;
+                            const a2 = Math.random() * Math.PI * 2;
+                            const p2 = ObjectPool.getParticle(pcx, pcy,
+                                Math.random() < 0.5 ? '#ff4466' : '#ffd700', 2.2 + Math.random() * 2.5, 620, 0);
+                            p2.vx = Math.cos(a2) * (1.2 + Math.random() * 2.8);
+                            p2.vy = Math.sin(a2) * (1.2 + Math.random() * 2.8) - 0.8;
+                            this.particles.push(p2);
+                        }
+                    }
                     this.advanceAfterPick(); // [v15] pacto também conta como a escolha da wave
                 }, 440);
             };
@@ -6267,6 +6666,7 @@ class Game {
             if (chosenUpgrades.includes(u.id)) return false;
             if (u.id === 'teleport' && p.perks.teleport) return false;
             if (u.id === 'phoenix' && p.perks.phoenix) return false;
+            if (u.id === 'temporal_frenzy' && maxTierCheck(p, 'temporal_frenzy', 3)) return false;
             if (u.id === 'homing' && maxTierCheck(p, 'homing', 3)) return false;
             if ((u.id === 'resonance' || u.id === 'resonance_plus') && p.stats.fireRate <= 575) return false;
             if ((u.id === 'swift' || u.id === 'swift_plus') && p.stats.speed * (1 + p.perks.swift * 0.1) >= 3.0) return false;
@@ -7952,6 +8352,8 @@ class Game {
         this.drawSoulOrbs(ctx); // [v7] almas voando até o mago
         this.drawGroundJunk(ctx); // [v6] engrenagens do kamikaze no chão
         this.lightningEffects.forEach(l => l.draw(ctx));
+        if (this.cervicalVortices) this.cervicalVortices.forEach(cv => cv.draw(ctx));
+        if (this.cervicalSlashes) this.cervicalSlashes.forEach(cs => cs.draw(ctx));
         this.floatingTexts.forEach(t => t.draw(ctx));
         this.shockwaves.forEach(s => s.draw(ctx)); // [JUICE]
         // [v4] fragmentos da morte do chefe (casca se despedaçando)
@@ -8069,7 +8471,7 @@ class Shockwave {
     }
     update() { if (Date.now() - this.spawnTime > this.duration) this.dead = true; }
     draw(ctx) {
-        const elapsed = Date.now() - this.spawnTime;
+        const elapsed = Math.max(0, Date.now() - this.spawnTime);
         const p = Math.min(1, elapsed / this.duration);
         const ease = 1 - Math.pow(1 - p, 3);
         const alpha = (1 - p) * 0.8;
@@ -8111,7 +8513,7 @@ class FloatingText {
         if (Date.now() - this.spawnTime > this.duration) this.dead = true;
     }
     draw(ctx) {
-        const age = Date.now() - this.spawnTime;
+        const age = Math.max(0, Date.now() - this.spawnTime);
         const fadeStart = this.duration - 200;
         let a = age > fadeStart ? Math.max(0, 1 - (age - fadeStart) / 200) : 1;
         if (a <= 0) return;
@@ -8119,7 +8521,7 @@ class FloatingText {
         ctx.globalAlpha = a;
         ctx.translate(this.x, this.y);
         if (this.crit) ctx.rotate(this.rot * (1 - age / this.duration)); // assenta
-        if (age < 100) { const pop = 1 + (1 - age / 100) * 0.5; ctx.scale(pop, pop); }
+        if (age < 100) { const pop = 1 + (1 - age / 100) * 0.4; ctx.scale(pop, pop); }
         ctx.font = this.size + 'px "Press Start 2P"';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -8140,191 +8542,177 @@ class FloatingText {
  * ORBE ARCANO — Sprites pré-renderizados (cristal + anel rúnico)
  */
 const OrbSprite = {
-    _core: null, _coreGold: null, _ring: null, _ringInner: null,
+    _core: null, _coreGold: null, _ring: null, _ringInner: null, _ringGold: null, _ringInnerGold: null,
 
     init() {
         if (this._core) return;
 
-        // ===== NÚCLEO DE CRISTAL (azul) =====
-        const size = 64, cx = size / 2, cy = size / 2;
-        const c = document.createElement('canvas');
-        c.width = c.height = size;
-        const g = c.getContext('2d');
+        const buildCore = (gold) => {
+            const size = 96, cx = size / 2, cy = size / 2;
+            const c = document.createElement('canvas');
+            c.width = c.height = size;
+            const g = c.getContext('2d');
 
-        // Aura de brilho
-        let aura = g.createRadialGradient(cx, cy, 10, cx, cy, 30);
-        aura.addColorStop(0, 'rgba(100,180,255,0.25)');
-        aura.addColorStop(0.5, 'rgba(60,140,255,0.1)');
-        aura.addColorStop(1, 'rgba(30,80,200,0)');
-        g.fillStyle = aura;
-        g.beginPath(); g.arc(cx, cy, 30, 0, Math.PI * 2); g.fill();
+            // Aura externa volumétrica
+            const aura = g.createRadialGradient(cx, cy, 8, cx, cy, 46);
+            aura.addColorStop(0, gold ? 'rgba(255,220,110,0.48)' : 'rgba(110,205,255,0.48)');
+            aura.addColorStop(0.45, gold ? 'rgba(255,165,40,0.20)' : 'rgba(65,130,255,0.20)');
+            aura.addColorStop(1, gold ? 'rgba(180,80,0,0)' : 'rgba(20,50,180,0)');
+            g.fillStyle = aura;
+            g.beginPath(); g.arc(cx, cy, 46, 0, Math.PI * 2); g.fill();
 
-        // Esfera de cristal (gradiente 3D)
-        let sphere = g.createRadialGradient(cx - 6, cy - 6, 2, cx, cy, 22);
-        sphere.addColorStop(0, 'rgba(255,255,255,1)');
-        sphere.addColorStop(0.15, 'rgba(210,240,255,0.95)');
-        sphere.addColorStop(0.35, 'rgba(120,210,255,0.85)');
-        sphere.addColorStop(0.6, 'rgba(50,150,255,0.6)');
-        sphere.addColorStop(0.85, 'rgba(20,80,200,0.35)');
-        sphere.addColorStop(1, 'rgba(10,40,150,0)');
-        g.fillStyle = sphere;
-        g.beginPath(); g.arc(cx, cy, 24, 0, Math.PI * 2); g.fill();
-
-        // Redemoinhos de energia interna
-        g.strokeStyle = 'rgba(160,230,255,0.35)';
-        g.lineWidth = 1.5;
-        for (let i = 0; i < 3; i++) {
-            g.beginPath();
-            g.arc(cx + Math.cos(i * 2.1) * 5, cy + Math.sin(i * 2.1) * 5, 7 + i * 4, 0, Math.PI * 1.5);
-            g.stroke();
-        }
-
-        // Bolhas de energia (subindo)
-        for (let i = 0; i < 7; i++) {
-            const a = Math.random() * Math.PI * 2;
-            const r = 4 + Math.random() * 12;
-            g.fillStyle = `rgba(180,230,255,${0.15 + Math.random() * 0.25})`;
-            g.beginPath();
-            g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.8 + Math.random() * 1.2, 0, Math.PI * 2);
-            g.fill();
-        }
-
-        // Reflexo de vidro (parte superior esquerda)
-        g.fillStyle = 'rgba(255,255,255,0.55)';
-        g.beginPath();
-        g.ellipse(cx - 7, cy - 9, 5, 3, -0.5, 0, Math.PI * 2);
-        g.fill();
-
-        // Reflexo secundário (parte inferior direita)
-        g.fillStyle = 'rgba(200,240,255,0.2)';
-        g.beginPath();
-        g.ellipse(cx + 6, cy + 7, 3, 2, 0.5, 0, Math.PI * 2);
-        g.fill();
-
-        this._core = c;
-
-        // ===== NÚCLEO DOURADO (tier 3) =====
-        const cg = document.createElement('canvas');
-        cg.width = cg.height = size;
-        const gg = cg.getContext('2d');
-
-        let auraG = gg.createRadialGradient(cx, cy, 10, cx, cy, 30);
-        auraG.addColorStop(0, 'rgba(255,200,80,0.3)');
-        auraG.addColorStop(0.5, 'rgba(255,170,40,0.12)');
-        auraG.addColorStop(1, 'rgba(200,120,0,0)');
-        gg.fillStyle = auraG;
-        gg.beginPath(); gg.arc(cx, cy, 30, 0, Math.PI * 2); gg.fill();
-
-        let sphereG = gg.createRadialGradient(cx - 6, cy - 6, 2, cx, cy, 22);
-        sphereG.addColorStop(0, 'rgba(255,255,240,1)');
-        sphereG.addColorStop(0.15, 'rgba(255,240,180,0.95)');
-        sphereG.addColorStop(0.35, 'rgba(255,210,100,0.85)');
-        sphereG.addColorStop(0.6, 'rgba(255,170,40,0.6)');
-        sphereG.addColorStop(0.85, 'rgba(220,130,10,0.35)');
-        sphereG.addColorStop(1, 'rgba(180,90,0,0)');
-        gg.fillStyle = sphereG;
-        gg.beginPath(); gg.arc(cx, cy, 24, 0, Math.PI * 2); gg.fill();
-
-        gg.strokeStyle = 'rgba(255,230,150,0.4)';
-        gg.lineWidth = 1.5;
-        for (let i = 0; i < 3; i++) {
-            gg.beginPath();
-            gg.arc(cx + Math.cos(i * 2.1) * 5, cy + Math.sin(i * 2.1) * 5, 7 + i * 4, 0, Math.PI * 1.5);
-            gg.stroke();
-        }
-
-        for (let i = 0; i < 7; i++) {
-            const a = Math.random() * Math.PI * 2;
-            const r = 4 + Math.random() * 12;
-            gg.fillStyle = `rgba(255,240,200,${0.2 + Math.random() * 0.25})`;
-            gg.beginPath();
-            gg.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.8 + Math.random() * 1.2, 0, Math.PI * 2);
-            gg.fill();
-        }
-
-        gg.fillStyle = 'rgba(255,255,255,0.6)';
-        gg.beginPath();
-        gg.ellipse(cx - 7, cy - 9, 5, 3, -0.5, 0, Math.PI * 2);
-        gg.fill();
-
-        this._coreGold = cg;
-
-        // ===== ANEL RÚNICO EXTERNO =====
-        const rsize = 100, rcx = rsize / 2, rcy = rsize / 2;
-        const rc = document.createElement('canvas');
-        rc.width = rc.height = rsize;
-        const rg = rc.getContext('2d');
-
-        // Anel principal
-        rg.strokeStyle = 'rgba(80,180,255,0.55)';
-        rg.lineWidth = 1.5;
-        rg.beginPath();
-        rg.arc(rcx, rcy, 38, 0, Math.PI * 2);
-        rg.stroke();
-
-        // Glifos rúnicos (símbolos mágicos)
-        for (let i = 0; i < 8; i++) {
-            const a = (i / 8) * Math.PI * 2;
-            const px = rcx + Math.cos(a) * 38;
-            const py = rcy + Math.sin(a) * 38;
-            rg.fillStyle = 'rgba(140,220,255,0.7)';
-            rg.save();
-            rg.translate(px, py);
-            rg.rotate(a);
-            if (i % 4 === 0) {
-                rg.beginPath(); rg.moveTo(0, -4); rg.lineTo(3, 2.5); rg.lineTo(-3, 2.5); rg.closePath(); rg.fill();
-            } else if (i % 4 === 1) {
-                rg.beginPath(); rg.arc(0, 0, 2.5, 0, Math.PI * 2); rg.fill();
-            } else if (i % 4 === 2) {
-                rg.beginPath(); rg.moveTo(0, -4); rg.lineTo(2.5, 0); rg.lineTo(0, 4); rg.lineTo(-2.5, 0); rg.closePath(); rg.fill();
+            // Esfera de cristal refrativo com profundidade 3D
+            const sphere = g.createRadialGradient(cx - 8, cy - 9, 2, cx, cy, 31);
+            if (gold) {
+                sphere.addColorStop(0, 'rgba(255,255,248,1)');
+                sphere.addColorStop(0.18, 'rgba(255,244,190,0.96)');
+                sphere.addColorStop(0.42, 'rgba(255,198,82,0.88)');
+                sphere.addColorStop(0.72, 'rgba(220,120,18,0.62)');
+                sphere.addColorStop(0.92, 'rgba(145,55,8,0.34)');
+                sphere.addColorStop(1, 'rgba(100,30,0,0)');
             } else {
-                rg.fillRect(-1, -4, 2, 8);
+                sphere.addColorStop(0, 'rgba(255,255,255,1)');
+                sphere.addColorStop(0.18, 'rgba(215,245,255,0.96)');
+                sphere.addColorStop(0.42, 'rgba(95,195,255,0.88)');
+                sphere.addColorStop(0.72, 'rgba(72,108,245,0.62)');
+                sphere.addColorStop(0.92, 'rgba(32,48,170,0.34)');
+                sphere.addColorStop(1, 'rgba(15,25,120,0)');
             }
-            rg.restore();
-        }
+            g.fillStyle = sphere;
+            g.beginPath(); g.arc(cx, cy, 32, 0, Math.PI * 2); g.fill();
 
-        // Arcos de energia
-        rg.strokeStyle = 'rgba(100,190,255,0.35)';
-        rg.lineWidth = 2;
-        for (let i = 0; i < 3; i++) {
-            const startA = (i / 3) * Math.PI * 2;
-            rg.beginPath();
-            rg.arc(rcx, rcy, 35, startA, startA + 0.9);
-            rg.stroke();
-        }
+            // Facetas octaédricas internas (prisma arcano)
+            g.save();
+            g.translate(cx, cy);
+            g.strokeStyle = gold ? 'rgba(255,245,205,0.42)' : 'rgba(210,245,255,0.44)';
+            g.lineWidth = 1.2;
+            const rOct = 20;
+            g.beginPath();
+            for (let i = 0; i < 8; i++) {
+                const a = (i / 8) * Math.PI * 2 + 0.2;
+                const px = Math.cos(a) * rOct, py = Math.sin(a) * rOct;
+                if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+            }
+            g.closePath();
+            g.stroke();
+            for (let i = 0; i < 4; i++) {
+                const a = (i / 4) * Math.PI * 2 + 0.2;
+                g.beginPath();
+                g.moveTo(Math.cos(a) * rOct, Math.sin(a) * rOct);
+                g.lineTo(Math.cos(a + Math.PI) * rOct, Math.sin(a + Math.PI) * rOct);
+                g.stroke();
+            }
+            g.restore();
 
-        this._ring = rc;
+            // Filamentos de plasma interno
+            g.strokeStyle = gold ? 'rgba(255,235,165,0.5)' : 'rgba(165,235,255,0.5)';
+            g.lineWidth = 1.4;
+            for (let i = 0; i < 4; i++) {
+                g.beginPath();
+                const a0 = i * 1.57;
+                g.arc(cx + Math.cos(a0) * 4, cy + Math.sin(a0) * 4, 9 + i * 4, a0, a0 + Math.PI * 1.15);
+                g.stroke();
+            }
 
-        // ===== ANEL INTERNO (contra-rotação) =====
-        const isize = 70, icx = isize / 2, icy = isize / 2;
-        const ic = document.createElement('canvas');
-        ic.width = ic.height = isize;
-        const ig = ic.getContext('2d');
+            // Brilho de borda Fresnel + especular cristalino
+            g.strokeStyle = gold ? 'rgba(255,228,150,0.65)' : 'rgba(180,238,255,0.65)';
+            g.lineWidth = 1.4;
+            g.beginPath(); g.arc(cx, cy, 29, 0.2, Math.PI * 0.9); g.stroke();
 
-        ig.strokeStyle = 'rgba(140,220,255,0.4)';
-        ig.lineWidth = 1;
-        ig.beginPath();
-        ig.arc(icx, icy, 26, 0, Math.PI * 2);
-        ig.stroke();
+            g.fillStyle = 'rgba(255,255,255,0.72)';
+            g.beginPath();
+            g.ellipse(cx - 10, cy - 12, 6.5, 3.4, -0.58, 0, Math.PI * 2);
+            g.fill();
 
-        // Pequenos traços radiais
-        for (let i = 0; i < 6; i++) {
-            const a = (i / 6) * Math.PI * 2;
-            ig.strokeStyle = 'rgba(120,200,255,0.3)';
-            ig.lineWidth = 1;
-            ig.beginPath();
-            ig.moveTo(icx + Math.cos(a) * 22, icy + Math.sin(a) * 22);
-            ig.lineTo(icx + Math.cos(a) * 28, icy + Math.sin(a) * 28);
-            ig.stroke();
-        }
+            g.fillStyle = gold ? 'rgba(255,230,170,0.34)' : 'rgba(190,240,255,0.34)';
+            g.beginPath();
+            g.ellipse(cx + 9, cy + 10, 4, 2.2, 0.55, 0, Math.PI * 2);
+            g.fill();
 
-        this._ringInner = ic;
+            return c;
+        };
+
+        const buildOuterRing = (gold) => {
+            const rsize = 128, rcx = rsize / 2, rcy = rsize / 2;
+            const rc = document.createElement('canvas');
+            rc.width = rc.height = rsize;
+            const rg = rc.getContext('2d');
+            const cMain = gold ? 'rgba(255,212,92,0.78)' : 'rgba(110,208,255,0.78)';
+            const cSoft = gold ? 'rgba(255,175,60,0.36)' : 'rgba(120,145,255,0.38)';
+            const cHi = gold ? 'rgba(255,245,195,0.92)' : 'rgba(205,245,255,0.92)';
+
+            rg.strokeStyle = cMain;
+            rg.lineWidth = 1.8;
+            rg.beginPath(); rg.arc(rcx, rcy, 50, 0, Math.PI * 2); rg.stroke();
+
+            rg.strokeStyle = cSoft;
+            rg.lineWidth = 1.1;
+            rg.beginPath(); rg.arc(rcx, rcy, 44, 0, Math.PI * 2); rg.stroke();
+
+            // Graduações de astrolábio
+            for (let i = 0; i < 24; i++) {
+                const a = (i / 24) * Math.PI * 2;
+                const long = i % 3 === 0;
+                rg.strokeStyle = long ? cHi : cSoft;
+                rg.lineWidth = long ? 1.5 : 0.9;
+                rg.beginPath();
+                rg.moveTo(rcx + Math.cos(a) * (long ? 43 : 46), rcy + Math.sin(a) * (long ? 43 : 46));
+                rg.lineTo(rcx + Math.cos(a) * 51, rcy + Math.sin(a) * 51);
+                rg.stroke();
+            }
+
+            // Glifos cardeais e losangos rúnicos
+            for (let i = 0; i < 8; i++) {
+                const a = (i / 8) * Math.PI * 2;
+                const px = rcx + Math.cos(a) * 50;
+                const py = rcy + Math.sin(a) * 50;
+                rg.fillStyle = cHi;
+                rg.save();
+                rg.translate(px, py);
+                rg.rotate(a);
+                if (i % 2 === 0) {
+                    rg.beginPath(); rg.moveTo(0, -5); rg.lineTo(3.5, 0); rg.lineTo(0, 5); rg.lineTo(-3.5, 0); rg.closePath(); rg.fill();
+                } else {
+                    rg.beginPath(); rg.arc(0, 0, 2.2, 0, Math.PI * 2); rg.fill();
+                }
+                rg.restore();
+            }
+            return rc;
+        };
+
+        const buildInnerRing = (gold) => {
+            const isize = 88, icx = isize / 2, icy = isize / 2;
+            const ic = document.createElement('canvas');
+            ic.width = ic.height = isize;
+            const ig = ic.getContext('2d');
+            const cMain = gold ? 'rgba(255,226,125,0.68)' : 'rgba(165,232,255,0.68)';
+            const cArc = gold ? 'rgba(255,180,55,0.52)' : 'rgba(130,150,255,0.52)';
+
+            ig.strokeStyle = cMain;
+            ig.lineWidth = 1.4;
+            ig.beginPath(); ig.arc(icx, icy, 32, 0, Math.PI * 2); ig.stroke();
+
+            ig.strokeStyle = cArc;
+            ig.lineWidth = 2.4;
+            for (let i = 0; i < 3; i++) {
+                const a0 = (i / 3) * Math.PI * 2;
+                ig.beginPath(); ig.arc(icx, icy, 28, a0, a0 + 1.05); ig.stroke();
+            }
+            return ic;
+        };
+
+        this._core = buildCore(false);
+        this._coreGold = buildCore(true);
+        this._ring = buildOuterRing(false);
+        this._ringGold = buildOuterRing(true);
+        this._ringInner = buildInnerRing(false);
+        this._ringInnerGold = buildInnerRing(true);
     },
 
     getCore() { this.init(); return this._core; },
     getCoreGold() { this.init(); return this._coreGold; },
-    getRing() { this.init(); return this._ring; },
-    getRingInner() { this.init(); return this._ringInner; }
+    getRing(gold = false) { this.init(); return gold ? this._ringGold : this._ring; },
+    getRingInner(gold = false) { this.init(); return gold ? this._ringInnerGold : this._ringInner; }
 };
 class CompanionOrb {
     constructor(player) {
@@ -8332,6 +8720,7 @@ class CompanionOrb {
         this.trailHistory = [];
         this.trailTick = 0;
         this.flashUntil = 0;
+        this.lastAimAngle = -Math.PI / 2;
     }
     update() {
         let tier = this.player.perks.pursuingOrb;
@@ -8341,9 +8730,9 @@ class CompanionOrb {
 
         // Rastro fantasma
         this.trailTick++;
-        if (this.trailTick % 5 === 0) {
+        if (this.trailTick % 4 === 0) {
             this.trailHistory.push({ x: this.x, y: this.y });
-            if (this.trailHistory.length > 4) this.trailHistory.shift();
+            if (this.trailHistory.length > 5) this.trailHistory.shift();
         }
 
         let now = Date.now();
@@ -8369,6 +8758,7 @@ class CompanionOrb {
             const orbPps = (tier === 1 ? 0.85 : 1.75) * 240;
             const tA = Math.min(0.6, Math.hypot(exA - this.x, eyA - this.y) / orbPps);
             let angle = Math.atan2((eyA + vyA * tA) - this.y, (exA + vxA * tA) - this.x);
+            this.lastAimAngle = angle;
             let mult = tier === 1 ? 0.3 : (tier === 2 ? 0.5 : 0.7);
             let dmg = this.player.stats.damage * mult;
             if (this.player.hp < this.player.maxHp / 2) dmg *= 1.5;
@@ -8379,7 +8769,8 @@ class CompanionOrb {
                 orbCrit = true;
                 if (!this.player.critDealt) { this.player.critDealt = true; game.unlockAchievement('crit_first'); }
             }
-            let bulletStats = { ...this.player.stats, speed: 1.75, aimTarget: nearest, isCritShot: orbCrit };
+            const insideWall = isPointInsideBlocks(this.x, this.y, game.blocks);
+            let bulletStats = { ...this.player.stats, speed: 1.75, aimTarget: nearest, isCritShot: orbCrit, ignoreBlocks: insideWall };
             if (this.player.perks.homing > 0) bulletStats.homingTier = this.player.perks.homing;
             if (this.player.perks.chainLightning > 0) bulletStats.chainTier = this.player.perks.chainLightning;
             if (this.player.perks.bouncing) bulletStats.bouncing = true;
@@ -8391,121 +8782,153 @@ class CompanionOrb {
             bulletStats.color = this.player.staffIndex === 2 ? '#ffcc33' : (this.player.staffIndex === 3 ? '#38b6ff' : 'white');
             this.flashUntil = Date.now() + 200;
             game.bullets.push(ObjectPool.getBullet(this.x, this.y, angle, dmg, true, bulletStats));
-            audioManager.playSfx('shoot');
         }
     }
-        draw(ctx) {
+    draw(ctx) {
         const tier = this.player.perks.pursuingOrb;
         if (tier <= 0) return;
         const eqAlpha = (game.state === 'FINALE' && game.finale && game.finale.equipAlpha != null) ? game.finale.equipAlpha : 1;
         if (eqAlpha <= 0.01) return;
 
         const t = Date.now() / 1000;
-        const pulse = 1 + Math.sin(t * 3.5) * 0.03;
-        const isGold = (tier === 3);
+        const floatY = Math.sin(t * 2.8) * 2.2;
+        const ox = this.x, oy = this.y + floatY;
+        const pulse = 1 + Math.sin(t * 3.8) * 0.045;
+        const isGold = (tier >= 3);
         const coreSprite = isGold ? OrbSprite.getCoreGold() : OrbSprite.getCore();
         const flash = Date.now() < this.flashUntil;
-        const coreSize = 30 * pulse * (flash ? 1.4 : 1);
+        const coreSize = (32 + tier * 2) * pulse * (flash ? 1.28 : 1);
 
         ctx.save();
         ctx.globalAlpha = eqAlpha;
 
-        // ===== Rastro fantasma =====
+        // Rastro etéreo com brilho aditivo
         if (this.trailHistory.length > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
             for (let i = 0; i < this.trailHistory.length; i++) {
                 const pos = this.trailHistory[i];
-                const alpha = (i + 1) / this.trailHistory.length * 0.15;
-                const size = coreSize * (0.6 + i * 0.1);
-                ctx.save();
+                const alpha = ((i + 1) / this.trailHistory.length) * 0.16;
+                const size = coreSize * (0.48 + i * 0.10);
                 ctx.globalAlpha = alpha * eqAlpha;
                 ctx.drawImage(coreSprite, pos.x - size / 2, pos.y - size / 2, size, size);
-                ctx.restore();
             }
+            ctx.restore();
         }
 
-        // [v4] halo suave atras de tudo (o orbe "emite luz")
+        // Halo luminoso de emissão
         ctx.save();
-        ctx.globalAlpha = (0.3 + Math.sin(t * 2.4) * 0.08) * eqAlpha;
-        const hsz = coreSize * 2.3;
-        ctx.drawImage(coreSprite, this.x - hsz / 2, this.y - hsz / 2, hsz, hsz);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = (0.34 + Math.sin(t * 2.6) * 0.09) * eqAlpha;
+        const hsz = coreSize * 2.45;
+        ctx.drawImage(coreSprite, ox - hsz / 2, oy - hsz / 2, hsz, hsz);
         ctx.restore();
 
-        // ===== Anel rúnico externo (girando) =====
-        const ringSize = 42 * pulse;
+        // Órbita giroscópica 3D inclinada (elipse)
         ctx.save();
-        ctx.translate(this.x, this.y);
-        ctx.rotate(t * 1.2);
-        ctx.globalAlpha = (0.35 + Math.sin(t * 2) * 0.05) * eqAlpha;
-        ctx.drawImage(OrbSprite.getRing(), -ringSize / 2, -ringSize / 2, ringSize, ringSize);
-        ctx.restore();
-
-        // ===== Anel interno (contra-rotação, tier 2+) =====
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = isGold ? 'rgba(255,210,105,0.48)' : 'rgba(120,215,255,0.48)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.ellipse(ox, oy, 26 * pulse, 9.5 * pulse, t * 0.7 + 0.35, 0, Math.PI * 2);
+        ctx.stroke();
         if (tier >= 2) {
-            const innerSize = 38 * pulse;
+            ctx.strokeStyle = isGold ? 'rgba(255,245,175,0.36)' : 'rgba(165,150,255,0.42)';
+            ctx.beginPath();
+            ctx.ellipse(ox, oy, 24 * pulse, 8.5 * pulse, -t * 0.9 - 0.55, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        // Anel astrolábio externo
+        const ringSize = (46 + tier * 2) * pulse;
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.rotate(t * 1.15);
+        ctx.globalAlpha = (0.55 + Math.sin(t * 2.2) * 0.1) * eqAlpha;
+        ctx.drawImage(OrbSprite.getRing(isGold), -ringSize / 2, -ringSize / 2, ringSize, ringSize);
+        ctx.restore();
+
+        // Anel interno em contra-rotação
+        if (tier >= 2) {
+            const innerSize = (38 + tier * 1.5) * pulse;
             ctx.save();
-            ctx.translate(this.x, this.y);
-            ctx.rotate(-t * 2.0);
-            ctx.globalAlpha = 0.5 * eqAlpha;
-            ctx.drawImage(OrbSprite.getRingInner(), -innerSize / 2, -innerSize / 2, innerSize, innerSize);
+            ctx.translate(ox, oy);
+            ctx.rotate(-t * 2.1);
+            ctx.globalAlpha = 0.65 * eqAlpha;
+            ctx.drawImage(OrbSprite.getRingInner(isGold), -innerSize / 2, -innerSize / 2, innerSize, innerSize);
             ctx.restore();
         }
 
-        // ===== Núcleo pulsante =====
-        ctx.drawImage(coreSprite, this.x - coreSize / 2, this.y - coreSize / 2, coreSize, coreSize);
+        // Núcleo cristalino
+        ctx.drawImage(coreSprite, ox - coreSize / 2, oy - coreSize / 2, coreSize, coreSize);
 
-        // ===== Faíscas orbitando =====
-        const sparkleCount = isGold ? 7 : 5;
-        for (let i = 0; i < sparkleCount; i++) {
-            const sa = (i / sparkleCount) * Math.PI * 2 + t * (1.8 + i * 0.25);
-            const sr = 20 + Math.sin(t * 2.2 + i) * 5;
-            const sx = this.x + Math.cos(sa) * sr;
-            const sy = this.y + Math.sin(sa) * sr;
-            const ss = 1.2 + Math.sin(t * 4 + i * 1.3) * 1.2;
-            const sparkColor = isGold 
-                ? `rgba(255,220,120,${0.3 + Math.sin(t * 3 + i) * 0.2})`
-                : `rgba(150,220,255,${0.3 + Math.sin(t * 3 + i) * 0.2})`;
-            ctx.fillStyle = sparkColor;
+        // Cristais satélites facetados em órbita 3D
+        const satCount = isGold ? 3 : 2;
+        for (let m = 0; m < satCount; m++) {
+            const ma = t * (1.75 + m * 0.55) + (m * Math.PI * 2) / satCount;
+            const mr = 23 + Math.sin(t * 1.5 + m * 2.1) * 3.5;
+            const mx = ox + Math.cos(ma) * mr;
+            const my = oy + Math.sin(ma) * mr * 0.44;
+            const depth = 0.72 + Math.sin(ma) * 0.28;
+            const sz = (3.8 + tier * 0.6) * depth;
+            ctx.save();
+            ctx.translate(mx, my);
+            ctx.rotate(ma + t * 2);
+            ctx.globalAlpha = (0.65 + 0.3 * depth) * eqAlpha;
+            ctx.fillStyle = isGold ? '#fff0b8' : '#d2f5ff';
             ctx.beginPath();
-            ctx.arc(sx, sy, Math.max(0.3, ss), 0, Math.PI * 2);
+            ctx.moveTo(0, -sz * 1.4); ctx.lineTo(sz * 0.9, 0); ctx.lineTo(0, sz * 1.4); ctx.lineTo(-sz * 0.9, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Faíscas orbitais cintilantes
+        const sparkleCount = isGold ? 8 : 5;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < sparkleCount; i++) {
+            const sa = (i / sparkleCount) * Math.PI * 2 + t * (1.9 + i * 0.22);
+            const sr = 18 + Math.sin(t * 2.4 + i) * 5;
+            const sx = ox + Math.cos(sa) * sr;
+            const sy = oy + Math.sin(sa) * sr;
+            const ss = 1.1 + Math.sin(t * 4.5 + i * 1.3) * 0.9;
+            ctx.fillStyle = isGold
+                ? `rgba(255,228,135,${0.4 + Math.sin(t * 3 + i) * 0.25})`
+                : `rgba(165,230,255,${0.4 + Math.sin(t * 3 + i) * 0.25})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, Math.max(0.4, ss), 0, Math.PI * 2);
             ctx.fill();
         }
         ctx.restore();
 
-        // [v4] mini-orbes irmaos orbitando (eliptico = sensacao de profundidade 3D)
-        for (let m = 0; m < 2; m++) {
-            const ma = t * (1.5 + m * 0.85) + m * Math.PI;
-            const mr = 24 + Math.sin(t * 1.4 + m * 2.2) * 6;
-            const mx = this.x + Math.cos(ma) * mr;
-            const my = this.y + Math.sin(ma) * mr * 0.5;
-            const msz = 10 + Math.sin(t * 4.6 + m * 1.7) * 3;
+        // Clarão direcional e estrela de disparo ao atirar
+        if (flash) {
+            const flashProgress = Math.max(0, (this.flashUntil - Date.now()) / 200);
+            const flashR = coreSize * 0.9;
             ctx.save();
-            ctx.globalAlpha = 0.85;
-            ctx.drawImage(coreSprite, mx - msz / 2, my - msz / 2, msz, msz);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = flashProgress * eqAlpha;
+            const flashGrad = ctx.createRadialGradient(ox, oy, 1, ox, oy, flashR);
+            flashGrad.addColorStop(0, isGold ? 'rgba(255,250,210,0.65)' : 'rgba(205,245,255,0.65)');
+            flashGrad.addColorStop(0.5, isGold ? 'rgba(255,190,65,0.25)' : 'rgba(95,180,255,0.25)');
+            flashGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = flashGrad;
+            ctx.beginPath(); ctx.arc(ox, oy, flashR, 0, Math.PI * 2); ctx.fill();
+
+            ctx.translate(ox, oy);
+            ctx.rotate(this.lastAimAngle || 0);
+            ctx.strokeStyle = isGold ? '#fff3c4' : '#dff7ff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(6, 0); ctx.lineTo(18 * flashProgress + 8, 0);
+            ctx.moveTo(0, -10 * flashProgress); ctx.lineTo(0, 10 * flashProgress);
+            ctx.stroke();
             ctx.restore();
         }
 
-        // ===== Flash ao atirar =====
-        if (flash) {
-            const flashProgress = (this.flashUntil - Date.now()) / 200;
-            const flashR = coreSize * 0.7;
-            let flashGrad = ctx.createRadialGradient(this.x, this.y, 2, this.x, this.y, flashR);
-            if (isGold) {
-                flashGrad.addColorStop(0, 'rgba(255,240,180,0.22)');
-                flashGrad.addColorStop(0.5, 'rgba(255,200,80,0.08)');
-                flashGrad.addColorStop(1, 'rgba(255,150,0,0)');
-            } else {
-                flashGrad.addColorStop(0, 'rgba(150,220,255,0.22)');
-                flashGrad.addColorStop(0.5, 'rgba(80,180,255,0.08)');
-                flashGrad.addColorStop(1, 'rgba(30,100,255,0)');
-            }
-            ctx.save();
-            ctx.globalAlpha = flashProgress;
-            ctx.fillStyle = flashGrad;
-            ctx.beginPath();
-            ctx.arc(this.x, this.y, flashR, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-        }
+        ctx.restore();
     }
 }
 
@@ -8699,7 +9122,7 @@ class Player {
         
         this.stats = { speed: CONFIG.playerSpeed, jumpPower: CONFIG.jumpForce, damage: 10, fireRate: 1150, critChance: 0.05, critDmg: 2.0, lifesteal: 0, soulChance: 0.01, pierce: 0, projSize: 4, jumpsMax: 1, defense: 0 };
         this.jumpsLeft = 0; this.perksCounts = {}; 
-        this.perks = { fragmentation: false, thunderbolt: 0, cold: false, pursuingOrb: 0, homing: 0, timeWarp: 0, multishot: false, execute: false, bouncing: false, manaShield: false, phoenix: false, swift: 0, chainLightning: 0, decimator: 0, poison: 0, teleport: false, dash: 0 };
+        this.perks = { fragmentation: false, thunderbolt: 0, cold: false, pursuingOrb: 0, homing: 0, timeWarp: 0, multishot: false, execute: false, bouncing: false, manaShield: false, phoenix: false, swift: 0, chainLightning: 0, decimator: 0, poison: 0, teleport: false, dash: 0, temporalFrenzy: 0, cervicalReduction: 0, oniBlade: false };
         this.manaShieldReady = false; this.manaShieldCooldown = 0;
         this.dashActiveUntil = 0; this.dashCooldownUntil = 0; this.dashDirection = 1; this.dashTickCounter = 0;
         this.squashY = 1; this.hurtFlashUntil = 0; this.hurtThisWave = false;
@@ -8718,6 +9141,9 @@ class Player {
         
         this.laserActive = false; this.laserTimer = 0; this.laserCooldown = 0; this.laserLastTick = 0;
         this.teleportCooldown = 0;
+        this.cervicalCooldown = 0;
+        this.oniCooldown = 0;
+        this.oniActiveUntil = 0;
         this.spectate = false; this.godMode = false; // [v9] modos cheat
         this.updateStatsUI();
     }
@@ -8755,7 +9181,7 @@ class Player {
             audioManager.playSfx('hit'); 
             return;
         }
-        this.teleportCooldown = Date.now() + 300000;
+        this.teleportCooldown = Date.now() + Math.round(300000 * getCooldownMult(this));
         game.startTeleport(isLeft);
     }
 
@@ -8765,8 +9191,62 @@ class Player {
             this.laserActive = true;
             this.laserTimer = Date.now() + 4000;
             this.laserLastTick = Date.now();
-            this.laserCooldown = Date.now() + 180000;
+            this.laserCooldown = Date.now() + Math.round(180000 * getCooldownMult(this));
         }
+    }
+
+    activateOniBlade() {
+        if (this.spectate || !this.perks.oniBlade || game.state !== 'PLAYING') return;
+        const now = Date.now();
+        if (now < this.oniCooldown) return;
+        this.oniCooldown = now + Math.round(90000 * getCooldownMult(this));
+        this.oniActiveUntil = now + 2000;
+
+        const pcx = this.x + this.width / 2;
+        const pcy = this.y + this.height / 2;
+        const aim = (this.staffAngle != null) ? this.staffAngle : Math.atan2(game.input.mouse.y - pcy, game.input.mouse.x - pcx);
+        const radius = 175;
+        if (typeof CervicalSlash !== 'undefined' && game.cervicalSlashes) {
+            game.cervicalSlashes.push(new CervicalSlash(pcx, pcy, aim, radius, 2, this, 2000));
+        }
+        game.spawnShockwave(pcx, pcy, radius * 0.9, '#ff7a33', 380, 2.5);
+        game.addShake(4);
+        audioManager.playSfx('cervical_slash');
+    }
+
+    activateCervical() {
+        if (this.spectate) return;
+        const tier = this.perks.cervicalReduction || 0;
+        if (tier <= 0 || game.state !== 'PLAYING') return;
+        const now = Date.now();
+        if (now < this.cervicalCooldown) return;
+        this.cervicalCooldown = now + Math.round(300000 * getCooldownMult(this));
+
+        const tx = Math.max(40, Math.min(game.width - 40, (game.input && game.input.mouse) ? game.input.mouse.x : game.width / 2));
+        const ty = Math.max(40, Math.min(game.height - 40, (game.input && game.input.mouse) ? game.input.mouse.y : game.height / 2));
+        const maxTargets = [0, 4, 5, 6][Math.min(3, tier)];
+        const maxHpPct = [0, 0.50, 0.70, 1.00][Math.min(3, tier)];
+        const pullRadius = 310;
+
+        const candidates = [];
+        for (let i = 0; i < game.enemies.length; i++) {
+            const e = game.enemies[i];
+            if (!e || e.dead || e.y < -60) continue;
+            if (e.type === 'boss' || e.type === 'miniboss') continue;
+            const ex = e.x + e.width / 2, ey = e.y + e.height / 2;
+            const d = Math.hypot(ex - tx, ey - ty);
+            if (d <= pullRadius) candidates.push({ e, d });
+        }
+        candidates.sort((a, b) => a.d - b.d);
+        const targets = candidates.slice(0, maxTargets).map(c => c.e);
+        targets.forEach(e => { e._cervicalGrabUntil = now + 460; });
+
+        if (typeof CervicalVortex !== 'undefined' && game.cervicalVortices) {
+            game.cervicalVortices.push(new CervicalVortex(tx, ty, targets, tier, maxHpPct, pullRadius));
+        }
+        game.spawnShockwave(tx, ty, 120, '#ff2e63', 320, 2.5);
+        game.addShake(5);
+        audioManager.playSfx('cervical_pull');
     }
 
     fireLaserTick() {
@@ -8809,7 +9289,7 @@ class Player {
         if (game.state !== 'PLAYING') return;
         if (Date.now() < this.dashCooldownUntil) return;
         const cds = [0, 10000, 8000, 6000];
-        this.dashCooldownUntil = Date.now() + cds[lvl];
+        this.dashCooldownUntil = Date.now() + Math.round(cds[lvl] * getCooldownMult(this));
         this.dashActiveUntil = Date.now() + 220;
         this.dashDirection = direcao;
         this.dashTickCounter = 0;
@@ -8971,6 +9451,36 @@ class Player {
             }
         }
 
+        let cervicalUI = dom('cervical-ui');
+        if (cervicalUI && this.perks.cervicalReduction > 0) {
+            cervicalUI.style.display = 'flex';
+            if (Date.now() < this.cervicalCooldown) {
+                cervicalUI.style.opacity = 0.5;
+                let cdRemaining = Math.ceil((this.cervicalCooldown - Date.now()) / 1000);
+                dom('cervical-cd').innerText = cdRemaining > 0 ? cdRemaining + 's' : TEXTS[currentLang].ready2;
+            } else {
+                cervicalUI.style.opacity = 1;
+                dom('cervical-cd').innerText = TEXTS[currentLang].ready2;
+            }
+        }
+
+        let oniUI = dom('oni-ui');
+        if (oniUI && this.perks.oniBlade) {
+            oniUI.style.display = 'flex';
+            const nowTs = Date.now();
+            if (nowTs < this.oniActiveUntil) {
+                oniUI.style.opacity = 1;
+                dom('oni-cd').innerText = TEXTS[currentLang].active2;
+            } else if (nowTs < this.oniCooldown) {
+                oniUI.style.opacity = 0.5;
+                let cdRemaining = Math.ceil((this.oniCooldown - nowTs) / 1000);
+                dom('oni-cd').innerText = cdRemaining > 0 ? cdRemaining + 's' : TEXTS[currentLang].ready2;
+            } else {
+                oniUI.style.opacity = 1;
+                dom('oni-cd').innerText = TEXTS[currentLang].ready2;
+            }
+        }
+
         if (game.state === 'TELEPORTING') return;
 
         this.squashY += (1 - this.squashY) * 0.08 * window.timeScale;
@@ -9097,6 +9607,40 @@ class Player {
 
         const now = Date.now();
         
+        if (now < this.oniActiveUntil) {
+            const pcx = this.x + this.width / 2;
+            const pcy = this.y + this.height / 2;
+            const oniRadius = 175;
+            let activeSlash = null;
+            if (game.cervicalSlashes && game.cervicalSlashes.length) {
+                for (let si = game.cervicalSlashes.length - 1; si >= 0; si--) {
+                    if (game.cervicalSlashes[si].followTarget === this) { activeSlash = game.cervicalSlashes[si]; break; }
+                }
+            }
+            for (let bi = 0; bi < game.bullets.length; bi++) {
+                const b = game.bullets[bi];
+                if (!b || b.dead || b.isPlayer) continue;
+                const d = Math.hypot(b.x - pcx, b.y - pcy);
+                if (d <= oniRadius + (b.radius || 4)) {
+                    b.dead = true;
+                    if (activeSlash && activeSlash.addDeflect) activeSlash.addDeflect(b.x, b.y);
+                    // Faíscas tangenciais de deflexão metálica
+                    const tang = Math.atan2(b.y - pcy, b.x - pcx) + Math.PI * 0.5;
+                    for (let sp = 0; sp < 4; sp++) {
+                        const a = tang + (Math.random() - 0.5) * 1.1;
+                        const spd = 2.2 + Math.random() * 3.4;
+                        if (game.particles.length < game.particleCap) {
+                            game.createParticle(b.x, b.y, sp === 0 ? '#ffffff' : (sp === 1 ? '#ffd7a8' : '#ff5e2b'), 1.8 + Math.random() * 2.2, 240, spd * 0.45, Math.cos(a) * spd, Math.sin(a) * spd);
+                        }
+                    }
+                    if (now - (this._lastOniDeflectSfx || 0) >= 48) {
+                        this._lastOniDeflectSfx = now;
+                        audioManager.playSfx('oni_deflect');
+                    }
+                }
+            }
+        }
+
         if (this.laserActive) {
             game.addShake(1.6); // [v5] o canhão vibra a tela (sutil)
             if (now > this.laserTimer) {
@@ -9218,7 +9762,6 @@ class Player {
                 game.bullets.push(ObjectPool.getBullet(centerX, centerY, angle + offset, extraDmg, true, extraStats));
             }
         }
-        audioManager.playSfx('shoot');
     }
 
     takeDamage(amount, isBossAttack = false, kamikazeHit = false, cause = null) {
@@ -9228,7 +9771,7 @@ class Player {
         if (Date.now() < this.dashActiveUntil) return;
 
         if (this.manaShieldReady) {
-            this.manaShieldReady = false; this.manaShieldCooldown = Date.now() + 20000; 
+            this.manaShieldReady = false; this.manaShieldCooldown = Date.now() + Math.round(20000 * getCooldownMult(this)); 
             document.getElementById('mana-shield-indicator').style.display = 'none';
             game.addFloatingText(this.x, this.y - 20, TEXTS[currentLang].blocked, "#4dff4d");
             // [v10] o escudo ESTILHAÇA EM HEXÁGONOS (sem anel): as células do
@@ -9840,6 +10383,7 @@ class Enemy {
 
     update(allEnemies) {
         this.sampleVelocity();
+        if (Date.now() < (this._cervicalGrabUntil || 0)) return;
         if (this.kamikaze) {
             const agora = Date.now();
             // [v9] ESPECTADOR: o kamikaze não te vê — segue só flutuando
@@ -10510,6 +11054,7 @@ class Boss extends Enemy {
                 game.bullets.push(ObjectPool.getBullet(centerX, centerY, angle, this.damage, false, { speed: ringSpeed, isBossAttack: true, rgbBoss: true }));
             }
             game.addShake(4);
+            audioManager.playSfx('boss_shoot');
             return;
         }
 
@@ -10529,6 +11074,7 @@ class Boss extends Enemy {
             const angle = baseAngle + (i - (shotCount - 1) / 2) * 0.2;
             game.bullets.push(ObjectPool.getBullet(centerX, centerY, angle, this.damage, false, { speed: projSpeed, isBossAttack: true, rgbBoss: true }));
         }
+        audioManager.playSfx('boss_shoot');
     }
 
     summonMinions() { 
@@ -11448,6 +11994,7 @@ class Projectile {
         this.aimTarget = stats.aimTarget || null;
         this.isCrit = stats.isCritShot || false;
         this.srcTag = stats.srcTag || null;
+        this.ignoreBlocks = !!stats.ignoreBlocks;
         
         if (this.isPlayer && this.homingTier > 0) {
             let chance = this.homingTier === 1 ? 0.7 : (this.homingTier === 2 ? 0.8 : 1.00);
@@ -11535,22 +12082,24 @@ class Projectile {
 
         if (this.x < 0 || this.x > game.width) {
             if (this.isPlayer && this.bouncesLeft > 0) {
-                this.vx = -this.vx; this.bouncesLeft--; this.x = Math.max(0, Math.min(game.width, this.x)); audioManager.playSfx('shatter'); 
+                this.vx = -this.vx; this.bouncesLeft--; this.x = Math.max(0, Math.min(game.width, this.x));
             } else this.dead = true;
         }
         if (this.y < 0) this.dead = true;
 
-        let hitBlock = false; let blockHit = null;
-        for (let b of game.blocks) {
-            if (this.x > b.x && this.x < b.x + b.w && this.y > b.y && this.y < b.y + b.h) { hitBlock = true; blockHit = b; break; }
-        }
-        
-        if (hitBlock) {
-             if (this.isPlayer && this.bouncesLeft > 0) {
-                 let prevY = this.y - this.vy * window.timeScale;
-                 if (prevY <= blockHit.y || prevY >= blockHit.y + blockHit.h) this.vy = -this.vy; else this.vx = -this.vx;
-                 this.bouncesLeft--; audioManager.playSfx('shatter');
-             } else { this.shatter(); return; }
+        if (!this.ignoreBlocks) {
+            let hitBlock = false; let blockHit = null;
+            for (let b of game.blocks) {
+                if (this.x > b.x && this.x < b.x + b.w && this.y > b.y && this.y < b.y + b.h) { hitBlock = true; blockHit = b; break; }
+            }
+            
+            if (hitBlock) {
+                 if (this.isPlayer && this.bouncesLeft > 0) {
+                     let prevY = this.y - this.vy * window.timeScale;
+                     if (prevY <= blockHit.y || prevY >= blockHit.y + blockHit.h) this.vy = -this.vy; else this.vx = -this.vx;
+                     this.bouncesLeft--;
+                 } else { this.shatter(); return; }
+            }
         }
         
         if (this.y > game.height) { this.shatter(); return; }
@@ -11607,7 +12156,6 @@ class Projectile {
     shatter() {
         this.dead = true;
         for (let i = 0; i < 3; i++) game.createParticle(this.x, this.y, this.color, 3 + Math.random() * 3);
-        audioManager.playSfx('shatter');
     }
 
     drawFragment(ctx) {
@@ -11884,83 +12432,142 @@ class Particle {
 }
 
 class LightningBeam {
-    // [v4] raio de verdade: caminho jagged gerado no impacto, galhos laterais,
-    // brilho em 3 camadas (halo -> corpo -> nucleo branco) e flash no ponto de acerto.
+    // [v16] Tempestade arcana em alta definição: clarão nas nuvens, corona de plasma,
+    // sub-ramos elétricos secundários, faíscas ionizadas e anel de descarga no impacto.
     constructor(targetX, targetY, isThick) {
         this.x = targetX; this.y = targetY; this.spawnTime = Date.now();
-        this.duration = isThick ? 420 : 320; this.dead = false; this.isThick = isThick;
-        const segs = 10 + (isThick ? 4 : 0);
+        this.duration = isThick ? 480 : 360; this.dead = false; this.isThick = isThick;
+        const segs = 14 + (isThick ? 6 : 0);
         this.pts = [];
         for (let i = 0; i <= segs; i++) {
             const yy = (this.y / segs) * i;
-            const jitter = (i === 0 || i === segs) ? 0 : (Math.random() - 0.5) * (isThick ? 46 : 30);
+            const taper = Math.sin((i / segs) * Math.PI);
+            const jitter = (i === 0 || i === segs) ? 0 : (Math.random() - 0.5) * (isThick ? 54 : 36) * (0.45 + taper * 0.75);
             this.pts.push({ x: this.x + jitter, y: yy });
         }
+        this.secondaryPts = [];
+        for (let i = 0; i <= segs; i++) {
+            const base = this.pts[i];
+            const jitter = (i === 0 || i === segs) ? 0 : (Math.random() - 0.5) * (isThick ? 24 : 16);
+            this.secondaryPts.push({ x: base.x + jitter, y: base.y });
+        }
         this.branches = [];
-        const nb = isThick ? 3 : 2;
+        const nb = isThick ? 5 : 3;
         for (let b = 0; b < nb; b++) {
             const startIdx = 2 + Math.floor(Math.random() * (segs - 4));
             let bx = this.pts[startIdx].x, by = this.pts[startIdx].y;
             const dir = Math.random() < 0.5 ? -1 : 1;
             const bl = [];
-            for (let j = 0; j < 3; j++) {
-                bx += dir * (8 + Math.random() * 18);
-                by += (this.y / segs) * (0.5 + Math.random());
+            const steps = 3 + (isThick ? 1 : 0);
+            for (let j = 0; j < steps; j++) {
+                bx += dir * (10 + Math.random() * 22);
+                by += (this.y / segs) * (0.55 + Math.random() * 0.85);
                 bl.push({ x: bx, y: by });
             }
             this.branches.push({ from: startIdx, pts: bl });
         }
+        this.sparks = [];
+        const nSparks = isThick ? 12 : 7;
+        for (let s = 0; s < nSparks; s++) {
+            const ang = -Math.PI * Math.random();
+            const sp = 18 + Math.random() * (isThick ? 48 : 30);
+            this.sparks.push({ dx: Math.cos(ang) * sp, dy: Math.sin(ang) * sp - 4, sz: 1.2 + Math.random() * 1.8 });
+        }
     }
     update() { if (Date.now() - this.spawnTime > this.duration) this.dead = true; }
-    _stroke(ctx) {
+    _strokePts(ctx, arr) {
         ctx.beginPath();
-        for (let i = 0; i < this.pts.length; i++) {
-            if (i === 0) ctx.moveTo(this.pts[i].x, this.pts[i].y);
-            else ctx.lineTo(this.pts[i].x, this.pts[i].y);
+        for (let i = 0; i < arr.length; i++) {
+            if (i === 0) ctx.moveTo(arr[i].x, arr[i].y);
+            else ctx.lineTo(arr[i].x, arr[i].y);
         }
         ctx.stroke();
     }
     draw(ctx) {
-        const age = Date.now() - this.spawnTime;
+        const age = Math.max(0, Date.now() - this.spawnTime);
         const k = Math.max(0, 1 - age / this.duration);
         if (k <= 0) return;
-        const flicker = (age < 70) ? 1 : (Math.random() < 0.25 ? 0.4 : 0.9);
+        const flicker = (age < 85) ? 1 : (Math.random() < 0.2 ? 0.52 : 0.94);
         ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = k * flicker;
         ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-        // halo
-        ctx.strokeStyle = 'rgba(185,215,255,0.35)';
-        ctx.lineWidth = this.isThick ? 18 : 11;
-        this._stroke(ctx);
-        // corpo
-        ctx.strokeStyle = '#e8f2ff';
-        ctx.lineWidth = this.isThick ? 7 : 4.5;
-        this._stroke(ctx);
-        // nucleo
+
+        // Clarão de tempestade no topo da nuvem
+        if (age < 170) {
+            const skyR = (this.isThick ? 95 : 62) * (1 - age / 220);
+            const sg = ctx.createRadialGradient(this.x, 8, 2, this.x, 8, skyR);
+            sg.addColorStop(0, 'rgba(210,235,255,0.55)');
+            sg.addColorStop(0.45, 'rgba(115,155,255,0.22)');
+            sg.addColorStop(1, 'rgba(70,95,255,0)');
+            ctx.fillStyle = sg;
+            ctx.beginPath(); ctx.arc(this.x, 8, skyR, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Corona externa violeta-safira
+        ctx.strokeStyle = 'rgba(110,165,255,0.34)';
+        ctx.lineWidth = this.isThick ? 24 : 15;
+        this._strokePts(ctx, this.pts);
+
+        // Bainha elétrica ciano vibrante
+        ctx.strokeStyle = 'rgba(120,225,255,0.85)';
+        ctx.lineWidth = this.isThick ? 8.5 : 5.5;
+        this._strokePts(ctx, this.pts);
+
+        // Filamento secundário entrelaçado
+        ctx.strokeStyle = 'rgba(195,180,255,0.68)';
+        ctx.lineWidth = this.isThick ? 2.4 : 1.5;
+        this._strokePts(ctx, this.secondaryPts);
+
+        // Núcleo branco-quente
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = this.isThick ? 2.6 : 1.8;
-        this._stroke(ctx);
-        // galhos
-        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = this.isThick ? 3.0 : 2.0;
+        this._strokePts(ctx, this.pts);
+
+        // Galhos laterais
         for (let b = 0; b < this.branches.length; b++) {
             const br = this.branches[b];
+            ctx.strokeStyle = 'rgba(135,220,255,0.55)';
+            ctx.lineWidth = 2.4;
             ctx.beginPath();
             ctx.moveTo(this.pts[br.from].x, this.pts[br.from].y);
             for (let j = 0; j < br.pts.length; j++) ctx.lineTo(br.pts[j].x, br.pts[j].y);
             ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
         }
-        // flash de impacto
-        if (age < 120) {
-            const r = (this.isThick ? 44 : 28) * (1 - age / 120);
+
+        // Onda & clarão de impacto no alvo
+        if (age < 190) {
+            const p = age / 190;
+            const r = (this.isThick ? 58 : 38) * (1 - p * 0.45);
             const gg = ctx.createRadialGradient(this.x, this.y, 1, this.x, this.y, r);
-            gg.addColorStop(0, 'rgba(255,255,255,0.85)');
-            gg.addColorStop(1, 'rgba(255,255,255,0)');
+            gg.addColorStop(0, 'rgba(255,255,255,0.95)');
+            gg.addColorStop(0.35, 'rgba(125,225,255,0.55)');
+            gg.addColorStop(1, 'rgba(70,115,255,0)');
             ctx.fillStyle = gg;
+            ctx.beginPath(); ctx.arc(this.x, this.y, r, 0, Math.PI * 2); ctx.fill();
+
+            ctx.strokeStyle = `rgba(185,240,255,${(1 - p) * 0.8})`;
+            ctx.lineWidth = 2.0 * (1 - p * 0.5);
             ctx.beginPath();
-            ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+            ctx.ellipse(this.x, this.y, (this.isThick ? 38 : 24) * p + 6, (this.isThick ? 12 : 8) * p + 2, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // Fagulhas de ionização saltando do impacto
+        const spProg = Math.min(1, age / (this.duration * 0.85));
+        for (let s = 0; s < this.sparks.length; s++) {
+            const sp = this.sparks[s];
+            ctx.fillStyle = s % 2 === 0 ? '#ffffff' : '#7ae2ff';
+            ctx.globalAlpha = (1 - spProg) * k;
+            ctx.beginPath();
+            ctx.arc(this.x + sp.dx * spProg, this.y + sp.dy * spProg, sp.sz * (1 - spProg * 0.4), 0, Math.PI * 2);
             ctx.fill();
         }
+
         ctx.restore();
     }
 }
@@ -11968,36 +12575,575 @@ class LightningBeam {
 class ChainLightningArc {
     constructor(x0, y0, x1, y1) {
         this.spawnTime = Date.now();
-        this.duration = 210;
+        this.duration = 250;
         this.dead = false;
+        this.x0 = x0; this.y0 = y0; this.x1 = x1; this.y1 = y1;
         this.pts = [];
-        const segs = 7;
+        const segs = 9;
         const dx = x1 - x0, dy = y1 - y0;
         const len = Math.hypot(dx, dy) || 1;
         const nx = -dy / len, ny = dx / len;
         for (let i = 0; i <= segs; i++) {
             const t = i / segs;
-            const jit = (i === 0 || i === segs) ? 0 : (Math.random() - 0.5) * 26;
+            const jit = (i === 0 || i === segs) ? 0 : (Math.random() - 0.5) * 30;
             this.pts.push({ x: x0 + dx * t + nx * jit, y: y0 + dy * t + ny * jit });
+        }
+        this.subPts = [];
+        for (let i = 0; i <= segs; i++) {
+            const base = this.pts[i];
+            const jit = (i === 0 || i === segs) ? 0 : (Math.random() - 0.5) * 14;
+            this.subPts.push({ x: base.x + nx * jit, y: base.y + ny * jit });
         }
     }
     update() { if (Date.now() - this.spawnTime > this.duration) this.dead = true; }
     draw(ctx) {
-        const k = Math.max(0, 1 - (Date.now() - this.spawnTime) / this.duration);
+        const age = Math.max(0, Date.now() - this.spawnTime);
+        const k = Math.max(0, 1 - age / this.duration);
         if (k <= 0) return;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.globalAlpha = k * 0.45;
-        ctx.strokeStyle = '#58c8ff';
-        ctx.lineWidth = 6.5;
+
+        ctx.globalAlpha = k * 0.35;
+        ctx.strokeStyle = '#6c7eff';
+        ctx.lineWidth = 10;
         ctx.beginPath();
         for (let i = 0; i < this.pts.length; i++) { if (i === 0) ctx.moveTo(this.pts[i].x, this.pts[i].y); else ctx.lineTo(this.pts[i].x, this.pts[i].y); }
         ctx.stroke();
+
+        ctx.globalAlpha = k * 0.72;
+        ctx.strokeStyle = '#66dcff';
+        ctx.lineWidth = 4.2;
+        ctx.stroke();
+
+        ctx.globalAlpha = k * 0.65;
+        ctx.strokeStyle = '#c8b8ff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let i = 0; i < this.subPts.length; i++) { if (i === 0) ctx.moveTo(this.subPts[i].x, this.subPts[i].y); else ctx.lineTo(this.subPts[i].x, this.subPts[i].y); }
+        ctx.stroke();
+
         ctx.globalAlpha = k;
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.0;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < this.pts.length; i++) { if (i === 0) ctx.moveTo(this.pts[i].x, this.pts[i].y); else ctx.lineTo(this.pts[i].x, this.pts[i].y); }
         ctx.stroke();
+
+        // Nó elétrico nas pontas
+        for (const pt of [{ x: this.x0, y: this.y0 }, { x: this.x1, y: this.y1 }]) {
+            ctx.globalAlpha = k * 0.8;
+            ctx.fillStyle = '#b8eeff';
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, 4.5 * k + 1, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+class CervicalSlash {
+    constructor(x, y, angle, radius, tier, followTarget = null, duration = 2000) {
+        this.x = x; this.y = y; this.angle = angle; this.radius = radius; this.tier = tier || 1;
+        this.followTarget = followTarget;
+        this.spawnTime = Date.now();
+        this.duration = duration;
+        this.dead = false;
+        this.deflects = [];
+        this.embers = [];
+        for (let i = 0; i < 28; i++) {
+            const a = (i / 28) * Math.PI * 2 + Math.random() * 0.25;
+            const r = radius * (0.48 + Math.random() * 0.50);
+            this.embers.push({ a, r, sz: 1.3 + Math.random() * 2.1, spd: 0.7 + Math.random() * 0.7, phase: Math.random() * Math.PI * 2 });
+        }
+    }
+    addDeflect(bx, by) {
+        if (this.deflects.length > 24) this.deflects.shift();
+        this.deflects.push({
+            x: bx, y: by,
+            ang: Math.atan2(by - this.y, bx - this.x) + (Math.random() - 0.5) * 0.9,
+            born: Date.now()
+        });
+    }
+    update() {
+        if (this.followTarget && !this.followTarget.dead) {
+            this.x = this.followTarget.x + this.followTarget.width / 2;
+            this.y = this.followTarget.y + this.followTarget.height / 2;
+        }
+        const now = Date.now();
+        if (this.deflects.length) {
+            for (let i = this.deflects.length - 1; i >= 0; i--) {
+                if (now - this.deflects[i].born > 200) this.deflects.splice(i, 1);
+            }
+        }
+        if (now - this.spawnTime > this.duration) this.dead = true;
+    }
+    _drawKatanaCrescent(ctx, baseA, span, rOuter, widthBelly, primaryColor, glowColor, edgeColor) {
+        const steps = 16;
+        const startA = baseA - span;
+        const ptsOut = [];
+        const ptsIn = [];
+        for (let i = 0; i <= steps; i++) {
+            const t = i / steps; // 0 = tail tip, 1 = leading razor tip
+            const a = startA + span * t;
+            // Perfil assimétrico de lâmina katana: afina na cauda e corta afiada na ponta dianteira
+            const profile = Math.sin(Math.pow(t, 0.78) * Math.PI);
+            const rOut = rOuter * (0.94 + 0.06 * Math.pow(t, 0.6));
+            const rIn = rOut - widthBelly * Math.max(0.04, profile);
+            ptsOut.push({ x: this.x + Math.cos(a) * rOut, y: this.y + Math.sin(a) * rOut });
+            ptsIn.push({ x: this.x + Math.cos(a) * rIn, y: this.y + Math.sin(a) * rIn });
+        }
+
+        // Corpo da lâmina com gradiente metálico/carmim
+        ctx.beginPath();
+        ctx.moveTo(ptsOut[0].x, ptsOut[0].y);
+        for (let i = 1; i <= steps; i++) ctx.lineTo(ptsOut[i].x, ptsOut[i].y);
+        for (let i = steps; i >= 0; i--) ctx.lineTo(ptsIn[i].x, ptsIn[i].y);
+        ctx.closePath();
+
+        const lead = ptsOut[steps];
+        const tail = ptsOut[0];
+        const grad = ctx.createLinearGradient(tail.x, tail.y, lead.x, lead.y);
+        grad.addColorStop(0, 'rgba(180, 18, 28, 0.04)');
+        grad.addColorStop(0.45, primaryColor);
+        grad.addColorStop(0.82, glowColor);
+        grad.addColorStop(1, '#ffffff');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Fio interno metálico (hamon / linha de têmpera)
+        ctx.strokeStyle = glowColor;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let i = 3; i <= steps - 1; i++) {
+            const mx = ptsOut[i].x * 0.65 + ptsIn[i].x * 0.35;
+            const my = ptsOut[i].y * 0.65 + ptsIn[i].y * 0.35;
+            if (i === 3) ctx.moveTo(mx, my);
+            else ctx.lineTo(mx, my);
+        }
+        ctx.stroke();
+
+        // Gume incandescente externo
+        ctx.strokeStyle = edgeColor;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let i = 2; i <= steps; i++) {
+            if (i === 2) ctx.moveTo(ptsOut[i].x, ptsOut[i].y);
+            else ctx.lineTo(ptsOut[i].x, ptsOut[i].y);
+        }
+        ctx.stroke();
+
+        // Brilho estrelar na ponta cortante
+        const tipGrad = ctx.createRadialGradient(lead.x, lead.y, 0.5, lead.x, lead.y, 16);
+        tipGrad.addColorStop(0, 'rgba(255,255,255,0.95)');
+        tipGrad.addColorStop(0.45, glowColor);
+        tipGrad.addColorStop(1, 'rgba(255,90,30,0)');
+        ctx.fillStyle = tipGrad;
+        ctx.beginPath();
+        ctx.arc(lead.x, lead.y, 16, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    draw(ctx) {
+        const now = Date.now();
+        const age = Math.max(0, now - this.spawnTime);
+        const p = Math.min(1, age / this.duration);
+        if (p >= 1) return;
+        const fadeOut = p > 0.82 ? (1 - p) / 0.18 : 1;
+        const fadeIn = p < 0.06 ? p / 0.06 : 1;
+        const alpha = Math.min(1, fadeIn * fadeOut);
+        const expand = p < 0.08 ? (0.65 + 0.35 * (p / 0.08)) : 1;
+        const curR = this.radius * expand;
+        const spin = age * 0.0135;
+
+        ctx.save();
+        // Aura sombria sutil para destacar as lâminas incandescentes
+        ctx.globalAlpha = alpha * 0.36;
+        const darkAura = ctx.createRadialGradient(this.x, this.y, curR * 0.22, this.x, this.y, curR * 1.05);
+        darkAura.addColorStop(0, 'rgba(24, 6, 12, 0)');
+        darkAura.addColorStop(0.68, 'rgba(65, 10, 18, 0.45)');
+        darkAura.addColorStop(0.95, 'rgba(255, 70, 30, 0.25)');
+        darkAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = darkAura;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, curR * 1.05, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = alpha;
+
+        // Anel de guarda externo com marcações oni de precisão
+        ctx.strokeStyle = 'rgba(255, 118, 48, 0.48)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, curR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 4 arcos de barreira externos + 12 entalhes rúnicos girando
+        ctx.strokeStyle = 'rgba(255, 200, 145, 0.65)';
+        ctx.lineWidth = 2.0;
+        for (let k = 0; k < 4; k++) {
+            const a0 = -spin * 0.45 + k * (Math.PI / 2);
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, curR + 3, a0 - 0.22, a0 + 0.22);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(255, 95, 45, 0.55)';
+        ctx.lineWidth = 1.3;
+        for (let t = 0; t < 12; t++) {
+            const ta = spin * 0.3 + (t / 12) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(this.x + Math.cos(ta) * (curR - 5), this.y + Math.sin(ta) * (curR - 5));
+            ctx.lineTo(this.x + Math.cos(ta) * (curR + 2), this.y + Math.sin(ta) * (curR + 2));
+            ctx.stroke();
+        }
+
+        // Anel espectral interno contra-rotativo
+        ctx.save();
+        ctx.setLineDash([12, 10]);
+        ctx.lineDashOffset = age * 0.14;
+        ctx.strokeStyle = 'rgba(255, 165, 110, 0.35)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, curR * 0.68, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Lâminas katana principais (duas lâminas opostas afiladas)
+        for (let b = 0; b < 2; b++) {
+            this._drawKatanaCrescent(
+                ctx,
+                this.angle + spin + b * Math.PI,
+                Math.PI * 0.88,
+                curR * 0.99,
+                curR * 0.25,
+                'rgba(225, 42, 32, 0.55)',
+                'rgba(255, 168, 92, 0.88)',
+                '#ffffff'
+            );
+        }
+
+        // Lâmina fantasma secundária contra-girando em carmim-aço
+        this._drawKatanaCrescent(
+            ctx,
+            this.angle - spin * 1.45 + Math.PI * 0.5,
+            Math.PI * 0.62,
+            curR * 0.83,
+            curR * 0.14,
+            'rgba(195, 24, 68, 0.36)',
+            'rgba(255, 120, 95, 0.65)',
+            'rgba(255, 232, 210, 0.85)'
+        );
+
+        // Brasas e fagulhas de aço orbitais
+        for (let i = 0; i < this.embers.length; i++) {
+            const em = this.embers[i];
+            const ang = em.a + spin * em.spd;
+            const ex = this.x + Math.cos(ang) * (em.r * expand);
+            const ey = this.y + Math.sin(ang) * (em.r * expand);
+            const flicker = 0.55 + 0.45 * Math.sin(age * 0.015 + em.phase);
+            ctx.globalAlpha = alpha * 0.82 * flicker;
+            ctx.fillStyle = i % 3 === 0 ? '#ffffff' : (i % 2 === 0 ? '#ff7a33' : '#ffd2a0');
+            ctx.beginPath();
+            ctx.arc(ex, ey, em.sz, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Clarões de deflexão ativa no ponto exato de cada projétil cortado
+        for (let d = 0; d < this.deflects.length; d++) {
+            const df = this.deflects[d];
+            const dage = Math.max(0, now - df.born);
+            const dt = Math.min(1, dage / 200);
+            if (dt >= 1) continue;
+            const da = alpha * (1 - dt);
+            ctx.globalAlpha = da;
+
+            // Risco de corte branco-dourado
+            const len = 18 + dt * 26;
+            const ca = Math.cos(df.ang), sa = Math.sin(df.ang);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.8 * (1 - dt * 0.6);
+            ctx.beginPath();
+            ctx.moveTo(df.x - ca * len, df.y - sa * len);
+            ctx.lineTo(df.x + ca * len, df.y + sa * len);
+            ctx.stroke();
+
+            // Brilho em cruz (parry glint)
+            const crossLen = 11 * (1 - dt * 0.5);
+            ctx.strokeStyle = '#ffb870';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(df.x - sa * crossLen, df.y + ca * crossLen);
+            ctx.lineTo(df.x + sa * crossLen, df.y - ca * crossLen);
+            ctx.stroke();
+
+            const g = ctx.createRadialGradient(df.x, df.y, 1, df.x, df.y, 18 * (1 - dt * 0.3));
+            g.addColorStop(0, 'rgba(255,255,255,0.95)');
+            g.addColorStop(0.5, 'rgba(255,140,60,0.65)');
+            g.addColorStop(1, 'rgba(255,80,20,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(df.x, df.y, 18 * (1 - dt * 0.3), 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+class CervicalVortex {
+    constructor(x, y, targets, tier, maxHpPct, pullRadius) {
+        this.x = x; this.y = y;
+        this.targets = targets || [];
+        this.tier = tier || 1;
+        this.maxHpPct = maxHpPct || 0.5;
+        this.pullRadius = pullRadius || 310;
+        this.spawnTime = Date.now();
+        this.pullDuration = 420;
+        this.totalDuration = 880;
+        this.crushed = false;
+        this.dead = false;
+        this.motes = [];
+        for (let i = 0; i < 24; i++) {
+            this.motes.push({
+                a: (i / 24) * Math.PI * 2 + Math.random() * 0.3,
+                rFrac: 0.45 + Math.random() * 0.55,
+                sz: 1.4 + Math.random() * 2.0,
+                spd: 2.2 + Math.random() * 2.4
+            });
+        }
+        this.fractures = [];
+        for (let i = 0; i < 10; i++) {
+            const fa = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+            this.fractures.push({
+                a: fa,
+                len: 85 + Math.random() * 75,
+                bend: (Math.random() - 0.5) * 0.38
+            });
+        }
+    }
+    update() {
+        const now = Date.now();
+        const age = Math.max(0, now - this.spawnTime);
+        if (!this.crushed) {
+            const pullT = Math.min(1, age / this.pullDuration);
+            const pullForce = (0.14 + pullT * 0.24) * (window.timeScale || 1);
+            for (let i = 0; i < this.targets.length; i++) {
+                const e = this.targets[i];
+                if (!e || e.dead || e.type === 'boss' || e.type === 'miniboss') continue;
+                const ex = e.x + e.width / 2;
+                const ey = e.y + e.height / 2;
+                const dx = this.x - ex;
+                const dy = this.y - ey;
+                e.x += dx * Math.min(0.85, pullForce);
+                e.y += dy * Math.min(0.85, pullForce);
+                // Giro magnético enquanto converge para a singularidade
+                const dist = Math.hypot(dx, dy);
+                if (dist > 14) {
+                    const tx = -dy / dist, ty = dx / dist;
+                    e.x += tx * 1.8 * (1 - pullT);
+                    e.y += ty * 1.8 * (1 - pullT);
+                }
+            }
+            if (age >= this.pullDuration) {
+                this.crushed = true;
+                this.executeCrush();
+            }
+        }
+        if (age >= this.totalDuration) this.dead = true;
+    }
+    executeCrush() {
+        let crushedKills = 0;
+        for (let i = 0; i < this.targets.length; i++) {
+            const e = this.targets[i];
+            if (!e || e.dead || e.type === 'boss' || e.type === 'miniboss') continue;
+            e._cervicalGrabUntil = 0;
+            const ex = e.x + e.width / 2;
+            const ey = e.y + e.height / 2;
+            const dmg = this.tier >= 3 ? (e.hp + 99999) : (e.maxHp * this.maxHpPct);
+            e.takeDamage(dmg, this.tier >= 3, 'cervical');
+            if (e.dead || e.hp <= 0) {
+                crushedKills++;
+                if (game.spawnGearBurst) game.spawnGearBurst(ex, ey, 11);
+                if (this.tier >= 3) {
+                    game.addFloatingText(ex, ey - 18, currentLang === 'pt' ? 'ESMAGADO!' : 'CRUSHED!', '#ff2e63', 12, true);
+                }
+            }
+            game.createDebris(ex, ey, '#ff2e63', 6, 4.4, 4.8, 560);
+        }
+        game.spawnShockwave(this.x, this.y, 195, '#ff2e63', 440, 4.5);
+        game.spawnShockwave(this.x, this.y, 115, '#ffffff', 280, 2.5);
+        game.addShake(10 + crushedKills * 1.5);
+        game.hitStop(55);
+        audioManager.playSfx('cervical_crush');
+    }
+    draw(ctx) {
+        const age = Math.max(0, Date.now() - this.spawnTime);
+        const p = Math.min(1, age / this.totalDuration);
+        if (p >= 1) return;
+
+        ctx.save();
+        if (!this.crushed) {
+            const pt = Math.min(1, age / this.pullDuration);
+            const easeIn = pt * pt;
+            const curR = Math.max(18, this.pullRadius * (1 - pt * 0.74));
+            const spin = age * 0.012;
+
+            // Distorção gravitacional escura no centro (núcleo de singularidade)
+            const coreR = 26 + easeIn * 18;
+            const holeGrad = ctx.createRadialGradient(this.x, this.y, 2, this.x, this.y, coreR * 1.9);
+            holeGrad.addColorStop(0, 'rgba(6, 2, 12, 0.94)');
+            holeGrad.addColorStop(0.5, 'rgba(38, 4, 24, 0.78)');
+            holeGrad.addColorStop(0.78, 'rgba(255, 46, 99, 0.32)');
+            holeGrad.addColorStop(1, 'rgba(255, 46, 99, 0)');
+            ctx.fillStyle = holeGrad;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, coreR * 1.9, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.globalCompositeOperation = 'lighter';
+
+            // Filamentos magnéticos curvos ligando a singularidade aos inimigos capturados
+            for (let i = 0; i < this.targets.length; i++) {
+                const e = this.targets[i];
+                if (!e || e.dead) continue;
+                const ex = e.x + e.width / 2, ey = e.y + e.height / 2;
+                const dx = ex - this.x, dy = ey - this.y;
+                const dist = Math.max(1, Math.hypot(dx, dy));
+                const nx = -dy / dist, ny = dx / dist;
+                const curve = Math.min(48, dist * 0.22) * (1 - pt * 0.65);
+                const cpx = (this.x + ex) * 0.5 + nx * curve;
+                const cpy = (this.y + ey) * 0.5 + ny * curve;
+
+                // Halo externo do feixe magnético
+                ctx.strokeStyle = 'rgba(255, 46, 99, 0.45)';
+                ctx.lineWidth = 5.5;
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.quadraticCurveTo(cpx, cpy, ex, ey);
+                ctx.stroke();
+
+                // Núcleo branco-carmim pulsante
+                ctx.strokeStyle = 'rgba(255, 220, 232, 0.92)';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.quadraticCurveTo(cpx, cpy, ex, ey);
+                ctx.stroke();
+
+                // Esferas de carga fluindo do inimigo para o centro
+                for (let b = 0; b < 2; b++) {
+                    const bt = (pt * 2.2 + b * 0.5) % 1;
+                    const inv = 1 - bt;
+                    const bx = inv * inv * ex + 2 * inv * bt * cpx + bt * bt * this.x;
+                    const by = inv * inv * ey + 2 * inv * bt * cpy + bt * bt * this.y;
+                    ctx.fillStyle = b === 0 ? '#ffffff' : '#ff6b98';
+                    ctx.beginPath();
+                    ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Retícula de travamento no inimigo capturado
+                const lockR = Math.max(18, (e.width || 35) * 0.85 * (1.2 - pt * 0.35));
+                ctx.strokeStyle = 'rgba(255, 70, 125, 0.85)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(ex, ey, lockR, spin + i, spin + i + Math.PI * 0.65);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(ex, ey, lockR, spin + i + Math.PI, spin + i + Math.PI * 1.65);
+                ctx.stroke();
+            }
+
+            // Anel gravitacional externo com ondas de compressão
+            ctx.strokeStyle = 'rgba(255, 46, 99, 0.72)';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, curR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Anel intermediário segmentado contra-rotativo
+            ctx.save();
+            ctx.setLineDash([16, 12]);
+            ctx.lineDashOffset = -age * 0.18;
+            ctx.strokeStyle = 'rgba(255, 165, 195, 0.72)';
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, Math.max(14, curR * 0.56), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // 4 garras/arcos magnéticos fechando no ponteiro
+            ctx.strokeStyle = '#ffd6e2';
+            ctx.lineWidth = 2.4;
+            for (let k = 0; k < 4; k++) {
+                const a = spin * 0.85 + k * (Math.PI / 2);
+                const gr = Math.max(16, curR * 0.34);
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, gr, a - 0.3, a + 0.3);
+                ctx.stroke();
+            }
+
+            // Partículas metálicas sendo sugadas em espiral logarítmica
+            for (let m = 0; m < this.motes.length; m++) {
+                const mt = this.motes[m];
+                const mr = Math.max(4, curR * mt.rFrac * (1 - pt * 0.65));
+                const ma = mt.a + spin * mt.spd * 0.25 + pt * 2.8;
+                ctx.fillStyle = m % 3 === 0 ? '#ffffff' : (m % 2 === 0 ? '#ff2e63' : '#ff99bb');
+                ctx.globalAlpha = 0.35 + pt * 0.6;
+                ctx.beginPath();
+                ctx.arc(this.x + Math.cos(ma) * mr, this.y + Math.sin(ma) * mr, mt.sz, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Horizonte de eventos brilhante
+            ctx.globalAlpha = 0.85 + 0.15 * Math.sin(age * 0.04);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, 10 + easeIn * 12, 0, Math.PI * 2);
+            ctx.stroke();
+        } else {
+            const ct = Math.min(1, (age - this.pullDuration) / Math.max(1, this.totalDuration - this.pullDuration));
+            const alpha = Math.pow(1 - ct, 1.45);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = alpha;
+
+            // Clarão de implosão + onda de choque anelar dupla
+            const blastR = Math.max(8, 138 * (0.25 + ct * 0.95));
+            const grad = ctx.createRadialGradient(this.x, this.y, 2, this.x, this.y, blastR);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+            grad.addColorStop(0.28, 'rgba(255, 135, 175, 0.88)');
+            grad.addColorStop(0.62, 'rgba(255, 46, 99, 0.55)');
+            grad.addColorStop(1, 'rgba(255, 46, 99, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, blastR, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Anel de choque nítido expandindo
+            ctx.strokeStyle = '#ffd9e5';
+            ctx.lineWidth = Math.max(0.8, 4.5 * (1 - ct));
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, Math.max(10, 175 * Math.pow(ct, 0.6)), 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Raios de fratura espacial / descarga magnética da explosão
+            for (let f = 0; f < this.fractures.length; f++) {
+                const fr = this.fractures[f];
+                const reach = fr.len * (0.25 + Math.pow(ct, 0.5) * 0.9);
+                const midR = reach * 0.52;
+                const x1 = this.x + Math.cos(fr.a + fr.bend) * midR;
+                const y1 = this.y + Math.sin(fr.a + fr.bend) * midR;
+                const x2 = this.x + Math.cos(fr.a) * reach;
+                const y2 = this.y + Math.sin(fr.a) * reach;
+
+                ctx.strokeStyle = f % 2 === 0 ? '#ffffff' : '#ff4d84';
+                ctx.lineWidth = Math.max(0.8, 2.6 * (1 - ct));
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            }
+        }
         ctx.restore();
     }
 }
@@ -12033,6 +13179,7 @@ document.addEventListener('webkitfullscreenchange', updateFullscreenIcon);
  * STARTUP LOGIC
  */
 function initGame() {
+    document.body.dataset.state = 'title';
     setLanguage('pt'); 
     // [v4] o jogo SEMPRE nasce do preto (adeus transicao seca / flash branco)
     const boot = document.getElementById('boot-black');
@@ -12172,6 +13319,19 @@ function initGame() {
         }
     }
     requestAnimationFrame(() => game.loop());
+    try {
+        if (new URLSearchParams(window.location.search).get('autostart') === '1') {
+            const mm = document.getElementById('main-menu');
+            if (mm) mm.classList.add('hidden');
+            document.body.classList.remove('in-menu');
+            document.getElementById('hud-top-left').style.display = 'block';
+            document.getElementById('pause-btn-ingame').style.display = 'block';
+            document.getElementById('perk-list-btn').style.display = 'block';
+            document.getElementById('stats-btn').style.display = 'block';
+            document.getElementById('souls-container').style.opacity = '1';
+            game.start(window.selectedChar);
+        }
+    } catch (e) {}
 }
 
 function startGame() {
@@ -12202,6 +13362,22 @@ function startGame() {
         game.start(window.selectedChar);
         game.launchWarp(); // [v6] zoom-out cinematográfico do cenário
     }, 800);
+}
+
+function replayFromGameOver() {
+    if (!game) return;
+    const gom = document.getElementById('game-over-menu');
+    if (gom) gom.classList.add('hidden');
+    const pm = document.getElementById('pause-menu');
+    if (pm) pm.classList.add('hidden');
+    document.getElementById('hud-top-left').style.display = 'block';
+    document.getElementById('pause-btn-ingame').style.display = 'block';
+    document.getElementById('perk-list-btn').style.display = 'block';
+    document.getElementById('stats-btn').style.display = 'block';
+    document.getElementById('souls-container').style.opacity = '1';
+    document.body.classList.remove('in-menu', 'quitting', 'finale');
+    audioManager.play('principal');
+    game.start(window.selectedChar || 1);
 }
 
 function confirmBossWave() { document.getElementById('boss-confirm-menu').classList.add('hidden'); game.triggerConfirmedBossWave(); }
@@ -13002,39 +14178,117 @@ function drawGameOverChart(g) {
     ctx.clearRect(0, 0, W, H);
     const t = TEXTS[currentLang];
     const isPt = currentLang === 'pt';
-    ctx.textBaseline = 'top';
-    ctx.font = '9px "Press Start 2P"';
 
-    const dmgLabels = { shot: isPt ? 'Cajado' : 'Staff', orb: isPt ? 'Orbe' : 'Orb', thunder: isPt ? 'Raio' : 'Bolt', poison: isPt ? 'Veneno' : 'Poison', laser: 'Laser', fragment: isPt ? 'Fragm.' : 'Frag.' };
-    const dmgColors = { shot: '#ffffff', orb: '#4da6ff', thunder: '#bfe0ff', poison: '#3dff6e', laser: '#ff4d6d', fragment: '#ff9a40' };
+    const dmgLabels = { shot: isPt ? 'Cajado' : 'Staff', orb: isPt ? 'Orbe' : 'Orb', thunder: isPt ? 'Raio' : 'Bolt', poison: isPt ? 'Veneno' : 'Poison', laser: 'Laser', cervical: 'Cervical', fragment: isPt ? 'Fragm.' : 'Frag.' };
+    const dmgColors = { shot: '#e8edf5', orb: '#4da6ff', thunder: '#8be0ff', poison: '#3dff6e', laser: '#ff4d6d', cervical: '#ff2e63', fragment: '#ff9a40' };
     const killLabels = { triangulo: isPt ? 'Triângulo' : 'Triangle', losango: isPt ? 'Losango' : 'Diamond', redondo: isPt ? 'Redondo' : 'Round', kamikaze: 'Kamikaze', golden: isPt ? 'Dourado' : 'Golden', boss: isPt ? 'Chefe' : 'Boss', miniboss: isPt ? 'Mini' : 'Mini' };
-    const killColors = { triangulo: '#ff5a20', losango: '#3c96ff', redondo: '#3cdc50', kamikaze: '#ff2222', golden: '#ffd700', boss: '#bf00ff', miniboss: '#a040ff' };
+    const killColors = { triangulo: '#ff5a20', losango: '#3c96ff', redondo: '#3cdc50', kamikaze: '#ff2e4d', golden: '#ffd700', boss: '#bf00ff', miniboss: '#a040ff' };
 
-    const colW = (W - 60) / 2;
-    const drawBars = (x0, title, data, labels, colors) => {
-        ctx.font = '9px "Press Start 2P"';
-        ctx.fillStyle = '#fff';
-        ctx.fillText(title, x0, 8);
-        const entries = Object.entries(data).filter(e2 => e2[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 7);
-        if (!entries.length) { ctx.fillStyle = '#666'; ctx.fillText(isPt ? 'nada aqui...' : 'nothing here...', x0, 36); return; }
-        const maxV = entries[0][1];
-        let y = 36;
-        for (const [k, v] of entries) {
-            ctx.fillStyle = '#9a9a9a';
-            ctx.fillText(labels[k] || k, x0, y + 1);
-            const barX = x0 + 108;
-            const barW = Math.max(2, (colW - 150) * (v / maxV));
-            ctx.fillStyle = colors[k] || '#fff';
-            ctx.fillRect(barX, y, barW, 9);
-            ctx.fillStyle = '#fff';
-            const txt = v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v));
-            ctx.fillText(txt, barX + barW + 6, y + 1);
-            y += 22;
-            if (y > H - 20) break;
-        }
+    const gap = 22;
+    const padX = 12, padY = 10;
+    const colW = (W - padX * 2 - gap) / 2;
+    const colH = H - padY * 2;
+
+    const rrect = (x, y, w, h, r) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
     };
-    drawBars(20, t.dmgSrc, (g.runStats && g.runStats.dmg) || {}, dmgLabels, dmgColors);
-    drawBars(40 + colW, t.killType, (g.runStats && g.runStats.kills) || {}, killLabels, killColors);
+
+    const drawBars = (x0, title, accent, data, labels, colors) => {
+        // Card container
+        ctx.save();
+        rrect(x0, padY, colW, colH, 8);
+        ctx.fillStyle = 'rgba(18,14,28,0.68)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Title header + underline
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.font = '700 12px "Orbitron", "Chakra Petch", monospace';
+        ctx.fillStyle = accent;
+        ctx.fillText(title, x0 + 16, padY + 13);
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.beginPath();
+        ctx.moveTo(x0 + 16, padY + 34);
+        ctx.lineTo(x0 + colW - 16, padY + 34);
+        ctx.stroke();
+
+        const entries = Object.entries(data).filter(e2 => e2[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 7);
+        if (!entries.length) {
+            ctx.font = '600 12px "Chakra Petch", sans-serif';
+            ctx.fillStyle = '#71768c';
+            ctx.fillText(isPt ? 'Sem registros nesta run' : 'No records this run', x0 + 16, padY + 58);
+            ctx.restore();
+            return;
+        }
+
+        const total = entries.reduce((acc, [, v]) => acc + v, 0) || 1;
+        const maxV = entries[0][1];
+        const rowH = 34;
+        let y = padY + 48;
+        const barX = x0 + 106;
+        const barMaxW = colW - 106 - 108;
+
+        for (const [k, v] of entries) {
+            const col = colors[k] || '#ffffff';
+            // Color swatch dot
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(x0 + 21, y + 6, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Label
+            ctx.textAlign = 'left';
+            ctx.font = '600 12px "Chakra Petch", sans-serif';
+            ctx.fillStyle = '#d8dce8';
+            ctx.fillText(labels[k] || k, x0 + 31, y);
+
+            // Pill track
+            rrect(barX, y, barMaxW, 12, 6);
+            ctx.fillStyle = 'rgba(255,255,255,0.06)';
+            ctx.fill();
+
+            // Gradient bar
+            const bw = Math.max(8, barMaxW * (v / maxV));
+            const grad = ctx.createLinearGradient(barX, y, barX + bw, y);
+            grad.addColorStop(0, col);
+            grad.addColorStop(1, col + 'cc');
+            ctx.save();
+            rrect(barX, y, bw, 12, 6);
+            ctx.clip();
+            ctx.fillStyle = grad;
+            ctx.fillRect(barX, y, bw, 12);
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.fillRect(barX, y, bw, 4);
+            ctx.restore();
+
+            // Value + % share (right-aligned with guaranteed gap)
+            const valStr = v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v)));
+            const pctStr = Math.round((v / total) * 100) + '%';
+            ctx.textAlign = 'right';
+            ctx.font = '700 11px "Orbitron", monospace';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(valStr, x0 + colW - 56, y + 1);
+            ctx.font = '600 11px "Chakra Petch", sans-serif';
+            ctx.fillStyle = '#9aa0b8';
+            ctx.fillText(pctStr, x0 + colW - 14, y + 1);
+
+            y += rowH;
+            if (y > padY + colH - 22) break;
+        }
+        ctx.textAlign = 'left';
+        ctx.restore();
+    };
+
+    drawBars(padX, t.dmgSrc, '#ff6880', (g.runStats && g.runStats.dmg) || {}, dmgLabels, dmgColors);
+    drawBars(padX + colW + gap, t.killType, '#74b8ff', (g.runStats && g.runStats.kills) || {}, killLabels, killColors);
 }
 
 function buyMetaUpgrade(id) {
@@ -13745,20 +14999,20 @@ Game.prototype._finaleEatCity = function (dt, k, now) {
                         }
                     }
                     if (!did) break;
-                    if (Math.random() < 0.5 && this.particles.length < this.particleCap) {
+                    if (Math.random() < 0.6 && this.particles.length < this.particleCap) {
                         const cr = b._cracks[Math.floor(Math.random() * b._cracks.length)];
                         const pt = cr.pts[Math.min(cr.pts.length - 1, cr.drawn)];
                         const pr = ObjectPool.getParticle(off + pt[0], pt[1],
-                            Math.random() < 0.6 ? 'rgba(140,125,165,0.45)' : 'rgba(90,80,115,0.5)',
-                            1.6 + Math.random() * 2.6, 420 + Math.random() * 300, 0);
-                        pr.vx = (Math.random() - 0.5) * 0.5;
-                        pr.vy = 0.15 + Math.random() * 0.55;
+                            Math.random() < 0.55 ? 'rgba(195,125,255,0.65)' : 'rgba(255,175,95,0.65)',
+                            1.8 + Math.random() * 2.8, 460 + Math.random() * 320, 0);
+                        pr.vx = (Math.random() - 0.5) * 0.7;
+                        pr.vy = 0.1 + Math.random() * 0.6;
                         this.particles.push(pr);
                     }
                 }
-                if (now - f.lastCrackleAt > 700 && Math.random() < 0.4) {
+                if (now - f.lastCrackleAt > 1200 && Math.random() < 0.35) {
                     f.lastCrackleAt = now;
-                    audioManager.playSfx('shatter');
+                    audioManager.playSfx('finale_fracture');
                 }
             }
 
@@ -14122,7 +15376,7 @@ Game.prototype._finaleProcessCells = function (cx, cy, now) {
         while (f.pending.length && n-- > 0) {
             this._finaleCellBite(f.pending.shift(), cx, cy);
         }
-        if (now - f.lastShatterAt > 1500) { f.lastShatterAt = now; audioManager.playSfx('shatter'); }
+        if (now - f.lastShatterAt > 1800) { f.lastShatterAt = now; audioManager.playSfx('finale_fracture'); }
     }
     // Varredura guilhotina atrás da frente de colapso: zero fiapo ou pixel órfão pra trás
     if (this.terrainCanvas) {
@@ -14247,14 +15501,14 @@ Game.prototype._finaleEatPlatform = function (dt, k, now) {
             pr.vy = -0.6 - Math.random() * 1.2;
             this.particles.push(pr);
         }
-        if (Math.random() < 0.3 && this.particles.length < this.particleCap) {
+        if (Math.random() < 0.45 && this.particles.length < this.particleCap) {
             const c = f.cracks[Math.floor(Math.random() * f.cracks.length)];
             const pt = c.pts[Math.min(c.pts.length - 1, c.drawn)];
-            const pr = ObjectPool.getParticle(pt[0], pt[1], 'rgba(150,135,175,0.5)', 2 + Math.random() * 3, 520, 0);
-            pr.vx = (Math.random() - 0.5) * 0.8; pr.vy = -0.2 - Math.random() * 0.5;
+            const pr = ObjectPool.getParticle(pt[0], pt[1], Math.random() < 0.5 ? 'rgba(195,125,255,0.7)' : 'rgba(255,180,110,0.6)', 2 + Math.random() * 3, 520, 0);
+            pr.vx = (Math.random() - 0.5) * 0.9; pr.vy = -0.3 - Math.random() * 0.6;
             this.particles.push(pr);
         }
-        if (now - f.lastShatterAt > 2600) { f.lastShatterAt = now; audioManager.playSfx('shatter'); }
+        if (now - f.lastShatterAt > 2800) { f.lastShatterAt = now; audioManager.playSfx('finale_fracture'); }
         return;
     }
 
@@ -14789,6 +16043,7 @@ Game.prototype.resetToMenuAfterFinale = function () {
 
     this.state = 'MENU';
     this.paused = false;
+    document.body.dataset.state = 'title';
     this._freezeAt = 0;
     this.wave = 1;
     this.finale = null;
@@ -14806,6 +16061,8 @@ Game.prototype.resetToMenuAfterFinale = function () {
     this.particles = [];
     this.shockwaves = [];
     this.lightningEffects = [];
+    this.cervicalSlashes = [];
+    this.cervicalVortices = [];
     this.floatingTexts = [];
     this.meteors = [];
     if (this.meteorRocks) this.meteorRocks.length = 0;
@@ -14824,7 +16081,7 @@ Game.prototype.resetToMenuAfterFinale = function () {
 
     const hideIds = [
         'hud-top-left', 'pause-btn-ingame', 'perk-list-btn', 'stats-btn',
-        'laser-ui', 'dash-ui', 'teleport-ui', 'mana-shield-indicator', 'phoenix-indicator'
+        'laser-ui', 'dash-ui', 'teleport-ui', 'cervical-ui', 'oni-ui', 'mana-shield-indicator', 'phoenix-indicator'
     ];
     hideIds.forEach(id => {
         const el = document.getElementById(id);
